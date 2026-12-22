@@ -63,7 +63,10 @@ The most intuitive way to check if predicted magnitudes match reality is visuall
 
 ![Calibration curve](../../../../../assets/images/hte-calibration-curve.png)
 
-The 45° diagonal represents perfect calibration. Machine learning models often land on the red curve: they over-estimate heterogeneity, predicting extreme highs and lows that regress toward the mean in reality.
+The 45° diagonal represents perfect calibration: the bucketed ATE equals the mean predicted CATE in every bucket. Departures from the diagonal diagnose the type of error:
+
+- **Horizontal curve (imagined heterogeneity)**: the bucketed ATE is constant while predictions vary. The model has imagined heterogeneity that does not exist.
+- **Vertical curve (missed heterogeneity)**: predictions barely vary across buckets while the bucketed ATE does. The model has failed to capture heterogeneity that truly exists.
 
 ### The Calibration Slope
 
@@ -99,9 +102,11 @@ A model might systematically overestimate all treatment effects (poor calibratio
 
 The **Targeting Operator Characteristic (TOC)** curve measures how much the top-ranked patients outperform the general population.
 
-1. Sort patients from highest to lowest predicted benefit $\hat{\tau}(X_i)$.
-2. For any fraction $u$ (e.g., the top 20%), calculate the mean proxy score $\Gamma_i$ of that group.
-3. Subtract the overall population's mean proxy score.
+1. Sort patients from highest to lowest predicted benefit $\hat{\tau}(X_i)$ using the CATE model.
+2. Calculate the overall ATE (from the doubly robust proxy $\Gamma_i$).
+3. For every fraction $u \in [0, 1]$ of the treated population (e.g., top 1%, 2%, 3%, …):
+   - Calculate the ATE within that fraction, using the doubly robust proxy $\Gamma_i$.
+   - Report $\text{TOC}(u) = \text{ATE}_{\text{top } u} - \text{ATE}$.
 
 ![TOC curve](../../../../../assets/images/hte-toc-curve.png)
 
@@ -117,10 +122,9 @@ $$
 
 We apply a weight function $\alpha(u)$ to decide which part of the ranking we care about most:
 
-- **AUTOC** ($\alpha(u) = 1$): This applies logarithmic weighting to the individual ranks, heavily emphasizing the very top of the list. Use this when you believe **only a rare subset of patients actually respond to treatment**.
-- **Qini** ($\alpha(u) = u$): This applies linear weighting, distributing attention more evenly across the entire ranking. Use this when you believe **treatment effects vary smoothly across the whole population**.
+- **AUTOC** ($\alpha(u) = -\log u - 1$): This applies logarithmic weighting to the ranks, heavily emphasizing the very top of the list. Use this when you believe **only a rare subset of patients actually respond to treatment**.
+- **Qini** ($\alpha(u) = 1$): This applies uniform weighting, giving every fraction of the ranking equal influence. Use this when you believe **treatment effects vary smoothly across the whole population**.
 
-![AUTOC vs Qini](../../../../../assets/images/hte-autoc-vs-qini.png)
 
 ---
 
