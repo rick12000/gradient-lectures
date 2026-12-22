@@ -1,0 +1,22 @@
+# Gradient Lectures is free, open educational content: search engines and AI assistants are welcome.
+User-agent: *
+Allow: /
+
+# Explicitly allow major search and AI crawlers (named so they are never blocked by a stricter default).
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: Applebot
+User-agent: DuckDuckBot
+User-agent: GPTBot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: ClaudeBot
+User-agent: Claude-SearchBot
+User-agent: Claude-User
+User-agent: PerplexityBot
+User-agent: Google-Extended
+User-agent: Applebot-Extended
+User-agent: CCBot
+Allow: /
+
+Sitemap: https://rick12000.github.io/gradient-lectures/sitemap-index.xml

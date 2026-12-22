@@ -54,7 +54,7 @@ This starts a local server. Open your web browser and go to the URL provided in 
 
 Here is where everything lives in the project:
 
-- **`public/`**: Static files served at the site root as-is. Currently contains only `favicon.svg`. Images and other processed assets belong in `src/assets/` — do not put content here.
+- **`public/`**: Static files served at the site root as-is (currently `favicon.svg` and `robots.txt`). Images that appear in notes belong in `src/assets/` so they are optimized during the build; do not put note images here.
 - **Notes & Content**: `src/content/docs/`
   - All the text is written in `.mdx` files (Markdown with extra features). You can add new folders and files here, and they will automatically become pages on the website.
 - **Styling (CSS)**: `src/styles/custom.css`

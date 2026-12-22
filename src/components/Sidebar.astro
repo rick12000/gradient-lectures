@@ -2,9 +2,10 @@
 import MobileMenuFooter from '@astrojs/starlight/components/MobileMenuFooter.astro';
 import SidebarPersister from '@astrojs/starlight/components/SidebarPersister.astro';
 import SidebarSublist from '@astrojs/starlight/components/SidebarSublist.astro';
-import type { SidebarEntry } from '@astrojs/starlight/types';
-
 const { sidebar } = Astro.locals.starlightRoute;
+
+// Derive the entry type from the data itself (Starlight does not export it publicly).
+type SidebarEntry = (typeof sidebar)[number];
 
 // Recursive check: does this entry contain the current page?
 function hasCurrent(entry: SidebarEntry): boolean {
@@ -111,15 +112,32 @@ const sublistToRender = (activeGroup && 'entries' in activeGroup)
     // ── Reading progress bar (note pages only) ───────────────
     const progressContainer = document.createElement('div');
     progressContainer.className = 'reading-progress-container';
+    progressContainer.setAttribute('aria-hidden', 'true');
     const progressBar = document.createElement('div');
     progressBar.className = 'reading-progress-bar';
     progressContainer.appendChild(progressBar);
     document.body.appendChild(progressContainer);
 
+    // Throttle to one update per animation frame and drive the bar with transform
+    // (compositor-only), so scrolling never triggers layout work per event.
+    let frameQueued = false;
+    const updateProgress = () => {
+      frameQueued = false;
+      const scrollable = document.documentElement.scrollHeight - window.innerHeight;
+      const ratio = scrollable > 0 ? Math.min(1, window.scrollY / scrollable) : 0;
+      progressBar.style.transform = `scaleX(${ratio})`;
+    };
     window.addEventListener('scroll', () => {
-      const scrolled = document.documentElement.scrollTop;
-      const total = document.documentElement.scrollHeight - document.documentElement.clientHeight;
-      progressBar.style.width = total > 0 ? `${(scrolled / total) * 100}%` : '0%';
+      if (frameQueued) return;
+      frameQueued = true;
+      requestAnimationFrame(updateProgress);
     }, { passive: true });
+    window.addEventListener('resize', () => {
+      if (!frameQueued) {
+        frameQueued = true;
+        requestAnimationFrame(updateProgress);
+      }
+    }, { passive: true });
+    updateProgress();
   });
 </script>

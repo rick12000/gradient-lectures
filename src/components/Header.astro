@@ -16,9 +16,9 @@ const shouldRenderSearch =
 	<div class="title-wrapper sl-flex">
 		<SiteTitle />
 	</div>
-  <div class="nav-links-middle sl-hidden nav-links-wide-only">
-    <nav class="custom-top-nav">
-      <a href={withBase('/learning-tracks/')}>Learning Tracks</a>
+  <div class="nav-links-middle">
+    <nav class="custom-top-nav" aria-label="Site">
+      <a href={withBase('/learning-tracks/')}><span class="nav-label-long">Learning Tracks</span><span class="nav-label-short">Tracks</span></a>
       <a href={withBase('/contribute/')}>Contribute</a>
     </nav>
   </div>
@@ -28,25 +28,20 @@ const shouldRenderSearch =
 </div>
 
 <style>
+  /* Centred, absolutely positioned so it never changes the header grid. Always
+     rendered (desktop, tablet and phone) so Learning Tracks and Contribute stay
+     reachable on splash pages, which have no sidebar menu. pointer-events: none
+     on the wrapper keeps it from blocking clicks on what lies beneath. */
   .nav-links-middle {
     position: absolute;
     left: 50%;
     transform: translateX(-50%);
-    display: none;
+    display: flex;
     justify-content: center;
     align-items: center;
-    pointer-events: none; /* Prevents blocking clicks if it overlaps search */
+    pointer-events: none;
   }
 
-  /* Only show center nav when the viewport is wide enough that the absolutely-
-     positioned links cannot overlap the logo or the search bar. 64rem gives
-     comfortable clearance between the left (logo + sidebar) and right (search)
-     columns of the 3-column header grid. */
-  @media (min-width: 64rem) {
-    .nav-links-middle {
-      display: flex;
-    }
-  }
   .custom-top-nav {
     display: flex;
     gap: 2rem;
@@ -58,10 +53,38 @@ const shouldRenderSearch =
     font-size: 0.9rem;
     font-weight: 600;
     text-decoration: none;
+    white-space: nowrap;
     transition: color 0.2s ease;
   }
   .custom-top-nav a:hover {
     color: var(--sl-color-accent);
+  }
+  .custom-top-nav a:focus-visible {
+    outline: 2px solid var(--sl-color-accent);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
+
+  /* Phones: tighter spacing, smaller type and a short label so the links fit
+     beside the logo and search icon. */
+  .nav-label-short {
+    display: none;
+  }
+  @media (max-width: 40rem) {
+    .custom-top-nav {
+      gap: 1rem;
+    }
+    .custom-top-nav a {
+      font-size: 0.8rem;
+    }
+  }
+  @media (max-width: 24rem) {
+    .nav-label-long {
+      display: none;
+    }
+    .nav-label-short {
+      display: inline;
+    }
   }
 
 	@layer starlight.core {

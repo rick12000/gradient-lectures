@@ -84,6 +84,69 @@ body {
   color: var(--sl-color-text);
 }
 
+/* Keep in-page anchor targets (TOC links, #fragments) clear of the fixed top bar. */
+html {
+  scroll-padding-top: calc(var(--sl-nav-height, 3.5rem) + 1rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Native cross-document transitions between pages. Pure CSS progressive enhancement:
+   browsers without support simply perform normal navigation. */
+@view-transition {
+  navigation: auto;
+}
+
+/* Balanced headings and pretty-wrapped paragraphs (avoids orphaned last words). */
+.sl-markdown-content h1,
+.sl-markdown-content h2,
+.sl-markdown-content h3 {
+  text-wrap: balance;
+}
+
+.sl-markdown-content p {
+  text-wrap: pretty;
+}
+
+/* Frosted top bar: content scrolls softly beneath it. Targets Starlight's outer
+   <header class="header"> only (the inner component also uses the .header class). */
+header.header {
+  background-color: color-mix(in srgb, var(--sl-color-bg-nav) 88%, transparent);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+}
+
+/* Keyboard focus for the custom interactive cards and links. */
+.track-card:focus-visible,
+.track-overview__note:focus-visible,
+.pagination-link:focus-visible {
+  outline: 2px solid var(--sl-color-accent);
+  outline-offset: 3px;
+  border-radius: 12px;
+}
+
+/* Respect users who ask for less motion (OS accessibility setting). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .track-card:hover,
+  .track-overview__note:hover,
+  .gl-btn:hover {
+    transform: none !important;
+  }
+}
+
 /* ── Prose content ───────────────────────────────────────── */
 .sl-markdown-content {
   max-width: none;
@@ -1005,12 +1068,6 @@ html .callout-body table {
   outline-offset: 3px;
 }
 
-.splash-action {
-  margin: 0;
-  padding: 0;
-  line-height: 1;
-}
-
 .splash-container--contribute .splash-desc {
   margin-bottom: 1.25rem;
 }
@@ -1172,28 +1229,12 @@ a.track-overview__note:hover {
   border-radius: 0 !important;
 }
 
-.hero-title {
-  font-size: clamp(2rem, 5vw, 3.5rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
-  line-height: 1.1;
-  color: var(--sl-color-text);
-  margin-bottom: 1.25rem;
-  max-width: 18ch;
-}
-
 .hero-subtitle {
   font-size: 1.15rem;
   line-height: 1.7;
   color: var(--sl-color-gray-4);
   max-width: 52ch;
   margin-bottom: 1rem;
-}
-
-.hero-divider {
-  height: 1px;
-  background: var(--sl-color-hairline);
-  margin: 3rem 0 2.5rem;
 }
 
 .hero-section-label {
@@ -1310,13 +1351,52 @@ a.track-overview__note:hover {
   display: none !important;
 }
 
-/* Hide the mobile TOC entirely on narrow viewports. Below 72rem the desktop
-   right-sidebar panel is already hidden (lg:sl-block only fires at ≥72rem).
-   The mobile TOC wrapper (lg:sl-hidden) would normally appear instead, but
-   we want no TOC at all below 72rem — no sticky bar, no toggle, nothing.
-   If the viewport is too narrow the feature simply becomes unavailable. */
-mobile-starlight-toc {
-  display: none !important;
+/* Below 72rem the desktop right-sidebar TOC is hidden and Starlight's collapsible
+   mobile TOC is shown instead, so phone and tablet readers can still jump between
+   sections of long notes. (Previously this was suppressed with display: none.) */
+
+/* Starlight styles this bar for its dark mode (black pill, white text). Restyle it
+   for the light theme, keeping Starlight's structure and behaviour. */
+mobile-starlight-toc nav {
+  background-color: var(--sl-color-bg-nav);
+  border-top-color: var(--sl-color-hairline);
+}
+
+mobile-starlight-toc summary {
+  border-bottom-color: var(--sl-color-hairline-shade);
+}
+
+mobile-starlight-toc .toggle {
+  background-color: var(--sl-color-bg);
+  border-color: var(--sl-color-hairline);
+  color: var(--sl-color-text);
+}
+
+mobile-starlight-toc details[open] .toggle,
+mobile-starlight-toc .toggle:hover {
+  color: var(--sl-color-text-accent);
+  border-color: var(--sl-color-accent);
+  background-color: var(--sl-color-accent-low);
+}
+
+mobile-starlight-toc .display-current {
+  color: var(--sl-color-gray-4);
+}
+
+mobile-starlight-toc .dropdown {
+  background-color: var(--sl-color-bg);
+  border-color: var(--sl-color-hairline);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+}
+
+mobile-starlight-toc .dropdown a {
+  color: var(--sl-color-gray-5);
+  border-top-color: var(--sl-color-hairline-light);
+}
+
+mobile-starlight-toc .dropdown a[aria-current='true'] {
+  color: var(--sl-color-text-accent);
+  background-color: var(--sl-color-accent-low);
 }
 
 /* Sidebar layout + center main content in available space */
@@ -1440,13 +1520,17 @@ site-search button[data-open-modal] > kbd {
   height: 4px;
   background: var(--sl-color-hairline);
   z-index: 1000;
+  pointer-events: none;
 }
 
+/* Animated with transform (compositor-only) rather than width (layout) on scroll. */
 .reading-progress-bar {
   height: 100%;
+  width: 100%;
   background: var(--sl-color-accent);
-  width: 0%;
-  transition: width 0.1s ease-out;
+  transform: scaleX(0);
+  transform-origin: left center;
+  will-change: transform;
 }
 
 /* ── Pagination ──────────────────────────────────────────── */
@@ -1468,7 +1552,6 @@ site-search button[data-open-modal] > kbd {
 @media (max-width: 800px) {
   .sl-markdown-content h1 { font-size: 1.65rem; }
   .sl-markdown-content h2 { font-size: 1.2rem; }
-  .hero-title { font-size: 1.85rem; }
 
   .track-cards {
     grid-template-columns: 1fr;

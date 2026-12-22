@@ -34,11 +34,16 @@ function buildSidebar() {
   });
 }
 
+const SITE = 'https://rick12000.github.io';
 const BASE = '/gradient-lectures';
+const SITE_URL = `${SITE}${BASE}`;
 
 export default defineConfig({
-  site: 'https://rick12000.github.io',
+  site: SITE,
   base: BASE,
+  // Warm up the next page on hover so lecture-to-lecture navigation feels instant.
+  // Only links in the viewport-visible UI are prefetched on demand (no prefetchAll).
+  prefetch: { prefetchAll: false, defaultStrategy: 'hover' },
   integrations: [
     mermaid({
       theme: 'neutral',
@@ -51,6 +56,27 @@ export default defineConfig({
         replacesTitle: true,
       },
       description: 'A free, open, and deeply interconnected repository of machine learning and mathematical knowledge.',
+      head: [
+        { tag: 'meta', attrs: { name: 'theme-color', content: '#4f46e5' } },
+        { tag: 'meta', attrs: { property: 'og:image', content: `${SITE_URL}/og-image.png` } },
+        { tag: 'meta', attrs: { property: 'og:image:width', content: '1200' } },
+        { tag: 'meta', attrs: { property: 'og:image:height', content: '630' } },
+        { tag: 'meta', attrs: { name: 'twitter:image', content: `${SITE_URL}/og-image.png` } },
+        {
+          tag: 'script',
+          attrs: { type: 'application/ld+json' },
+          content: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'WebSite',
+            name: 'Gradient Lectures',
+            url: `${SITE_URL}/`,
+            description: 'A free, open, and deeply interconnected repository of machine learning and mathematical knowledge.',
+            inLanguage: 'en',
+            isAccessibleForFree: true,
+            license: 'https://opensource.org/licenses/MIT',
+          }),
+        },
+      ],
       components: {
         Sidebar:       './src/components/Sidebar.astro',
         PageSidebar:   './src/components/PageSidebar.astro',

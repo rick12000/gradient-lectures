@@ -19,14 +19,20 @@
     "@astrojs/starlight": "^0.34.4",
     "astro": "^5.7.12",
     "astro-mermaid": "^2.0.1",
-    "es-toolkit": "^1.47.0",
     "mermaid": "^11.15.0",
-    "sharp": "^0.33.5"
+    "sharp": "^0.34.5"
   },
   "devDependencies": {
+    "@astrojs/check": "^0.9.12",
     "@fontsource/inter": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
+    "katex": "^0.16.47",
     "rehype-katex": "^7.0.1",
-    "remark-math": "^6.0.0"
+    "remark-math": "^6.0.0",
+    "typescript": "^5.9.3",
+    "unist-util-visit": "^5.2.0"
+  },
+  "overrides": {
+    "@astrojs/astro2tsx": "0.1.5"
   }
 }

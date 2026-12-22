@@ -1,5 +1,6 @@
 ---
 title: Grace Periods
+description: "Immortal time bias and aligning time zero when treatment can start within a window."
 sidebar:
   order: 1
 ---
@@ -21,8 +22,6 @@ The stretch between eligibility and receiving the drug is called immortal time b
 <Callout type="example" title="Worked Example: Night-Shift Consult Delay" collapsible defaultOpen={false}>
 
 ![Vector diagram of the night-shift consult delay within a 60-minute grace period](../../../../../assets/images/grace-period-immortal-time.svg)
-
-*Vector diagram: `Attachments/grace-period-immortal-time.svg`*
 
 Suppose patients arrive on a hospital ward eligible for a medication that can be given within a 60-minute grace period. That night, a single junior resident is on duty and must obtain a consult from a senior clinician before administering treatment, creating a 30-minute turnaround. Nobody who dies before 30 minutes can ever be treated. Patient A, representing a more severe case who might otherwise have received the drug, dies at 20 minutes and lands in the untreated group. Patient B survives past the 30-minute consult and receives the drug at 40 minutes. Because the untreated group disproportionately absorbs the most severe early deaths while only patients surviving the first 30 minutes can enter the treated group, the naive ATE overstates how well the medication works.
 

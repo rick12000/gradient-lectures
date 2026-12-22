@@ -2,12 +2,12 @@
 import { Icon } from '@astrojs/starlight/components';
 import { isTrackOverviewPage } from '../utils/isTrackOverviewPage';
 
-const { dir, pagination, slug } = Astro.locals.starlightRoute;
+const { dir, pagination, id } = Astro.locals.starlightRoute;
 const { prev, next } = pagination;
 const isRtl = dir === 'rtl';
-const hidePrev = isTrackOverviewPage(slug);
+const hidePrev = isTrackOverviewPage(id);
 const showPrev = prev && !hidePrev;
-const showNext = Boolean(next);
+const showNext = next !== undefined;
 ---
 
 <div

@@ -1,5 +1,6 @@
 ---
 title: Inverse Probability of Censoring Weights
+description: "Reweighting remaining clones to correct for informative censoring."
 sidebar:
   order: 3
 ---
@@ -14,8 +15,6 @@ We want to estimate each clone's probability of remaining uncensored at every ti
 
 ![Plan for estimating per-timestamp censoring probabilities from confounders](../../../../../assets/images/grace-period-ipcw-plan.svg)
 
-*Vector diagram: `Attachments/grace-period-ipcw-plan.svg`*
-
 We take $X$ to include a patient's age and their potassium blood result.
 
 <Callout type="note">
@@ -29,8 +28,6 @@ As we slide the prediction timestamp forward, $X$ confounders may update (age is
 Refitting a classifier at infinitely many time steps between 0 and 60 minutes is impossible, so we split the wider follow-up interval into equal-width discrete bins $k = 1, \dots, K$:
 
 ![Equal-width time bins across the follow-up interval](../../../../../assets/images/grace-period-time-discretization.svg)
-
-*Vector diagram: `Attachments/grace-period-time-discretization.svg`*
 
 The diagram above assumes a 180-minute follow-up period, within which we tally patient outcomes for ATE estimation. The grace period stays at 60 minutes, and we denote its last bin as $m$, so the above 10-minute bins give $m = 6$.
 

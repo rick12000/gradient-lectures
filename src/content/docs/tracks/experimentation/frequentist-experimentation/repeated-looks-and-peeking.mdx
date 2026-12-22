@@ -1,5 +1,6 @@
 ﻿---
 title: Repeated Looks and Peeking
+description: "Always-valid inference and sequential testing."
 sidebar:
   order: 4
 ---
@@ -20,7 +21,7 @@ Unlike independent multiple comparisons, the sequence of test statistics is high
 
 To see why peeking is dangerous, we simulate 50 A/B tests under the null hypothesis $H_0$ (no true effect), tracking the test statistic $Z_n$ (the Z-score calculated at sample size $n$) up to $n=1{,}000$ users per group.
 
-![Peeking simulation](../../../../../assets/images/peeking-fixed.png)
+![Peeking simulation](../../../../../assets/images/peeking-fixed.webp)
 
 | Metric | Value |
 |---|---|
@@ -62,7 +63,7 @@ $$
 
 For $K=5$ looks at $\alpha=0.05$, $C_{OBF} \approx 2.040$. The boundary starts very wide and narrows to approximately $1.96$ at the final look.
 
-![OBF boundary](../../../../../assets/images/peeking-obf.png)
+![OBF boundary](../../../../../assets/images/peeking-obf.webp)
 
 | Metric | Value |
 |---|---|
