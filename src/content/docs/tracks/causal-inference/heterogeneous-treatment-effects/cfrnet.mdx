@@ -76,6 +76,16 @@ Intuitively, this measures the average kernel similarity *within* the treated gr
 
 </Callout>
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, use one head per treatment and replace the binary IPM with the sum of IPMs over every pair of treatment groups:
+
+$$
+\sum_{a < a'} \text{IPM}_G(\{\Phi(x_i)\}_{t_i=a}, \{\Phi(x_i)\}_{t_i=a'})
+$$
+
+</Callout>
+
 ## Mechanism and Trade-offs
 
 By encouraging the treated and control distributions to overlap in the shared latent space, CFRNet creates a more balanced pseudo-population. This ensures the heads are less likely to have to extrapolate into unknown territory when predicting counterfactuals.

@@ -90,6 +90,14 @@ Imagine we have 10 treated patients and 10 untreated patients. The first 9 treat
 However, the 10th treated patient is a 30-year-old female, and the only remaining untreated patient is an 85-year-old male. Greedy matching will automatically pair them together because he is the "nearest" (and only) option left. Comparing their outcomes will severely bias the analysis. A caliper prevents this by rejecting the match and dropping the 30-year-old treated patient, preserving the internal validity of our comparison (though changing our population scope).
 </Callout>
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+When $A$ takes more than two categorical values, choose the control group ($A = 0$) and match each of the other groups to it on $X$. The ATE of treatment $a$ versus control is:
+
+$$
+\widehat{\text{ATE}}_{a,0} = \frac{1}{M} \sum_{m=1}^{M} \left(Y_{a,m} - Y_{0,m}\right)
+$$
+</Callout>
+
 ## Balance Diagnostics
 
 After matching, we must verify that our new pseudo-population has achieved identical baseline distributions across the treatment and control groups.

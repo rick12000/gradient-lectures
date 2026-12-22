@@ -1,0 +1,235 @@
+---
+title: Virtual Twins
+sidebar:
+  order: 1
+---
+
+import Callout from '@components/Callout.astro';
+
+<Callout type="warning" title="Work in Progress">
+
+This note contains preliminary content and may be poorly structured. It may also need restructuring.
+
+</Callout>
+
+Virtual Twins (VT) is a two-stage framework for identifying patient subgroups with enhanced treatment effects.
+
+## Stage 1: Estimating ITEs
+
+Fit any conditional average treatment estimator — [meta-learner](/tracks/causal-inference/heterogeneous-treatment-effects/introduction-and-basic-meta-learners/), [causal forest](/tracks/causal-inference/heterogeneous-treatment-effects/causal-forests/), or [TARNet](/tracks/causal-inference/heterogeneous-treatment-effects/tarnet/) — on a training partition of the data, predicting:
+
+$$
+\hat{\tau}(X) \approx \mathbb{E}[Y_1 - Y_0 \mid X]
+$$
+
+Apply this trained model to a held-out evaluation set to generate per-patient ITE estimates:
+
+$$
+\hat{\tau}_i = \hat{\tau}(X_i)
+$$
+
+## Stage 2: Identifying Subgroups
+
+A regression tree is then fit to predict $\hat{\tau}$ from covariates $X$ on the evaluation set. As in an ordinary regression tree, splits are chosen to reduce within-node squared error in $\hat{\tau}$, favoring splits whose child nodes have different mean estimated treatment effects. We can then extract the final patient subgroups by looking at the trained decision tree splits.
+
+<Callout type="tip" title="Optional minimum effect filter">
+
+To retain only subgroups with a clinically meaningful treatment effect, apply a threshold after fitting. Because treatment effects are directional, the threshold is applied to the absolute value — a strongly negative effect is just as actionable as a strongly positive one:
+
+- Compute the mean ITE within each leaf: $\bar{\tau}_\ell = \frac{1}{|\ell|}\sum_{i \in \ell} \hat{\tau}_i$
+- Filter out any leaf where $|\bar{\tau}_\ell| \leq \delta$
+
+where $\delta$ is a prespecified clinical threshold.
+
+</Callout>
+
+<Callout type="example" title="Worked Example" collapsible defaultOpen={false}>
+
+Below is a worked example showing a decision tree being fit to a sample of 538 patients with nicotine dependence enrolled in a very low nicotine cigarette (VLNC) trial, targeting smoking cessation rate at 6 months (% absolute difference between treatment and control arms).
+
+![Decision tree fit to the VLNC trial sample](../../../../../../assets/images/vt-decision-tree.png)
+
+
+- Traversing the splits of the tree all the way to terminal nodes allows us to extract subgroup rules (example: patients aged 47 or under with baseline cigarettes-per-day of 15 or fewer).
+- If a minimum effect is specified (in this case we set it to $\delta = 5\%$), some rules are included for final subgroup stratification while others are not.
+
+</Callout>
+
+<Callout type="tip" title="Intuition">
+
+This two-stage approach allows us to use complex, highly performant black-box models to estimate the initial conditional average treatment effect, but extract transparent decision rules by fitting a post-hoc tree to the model's outputs.
+
+</Callout>
+
+## Protecting Against Overfitting
+
+Because the same evaluation data is used to grow the tree, define the subgroup, and estimate its treatment effect, naively measuring the treatment effect within the selected subgroup on that same data gives an optimistically biased result. The subgroup has been selected partly because it appeared to have an unusually large treatment effect in this particular sample.
+
+There are two ways to address this.
+
+### 1. Bootstrap Debiasing
+
+#### RCT Setting
+
+Let $A$ denote the identified subgroup (the union of qualifying leaves). The quantity of interest is the **average treatment effect** within $A$:
+
+$$
+\text{ATE}_A = \mathbb{E}[Y_1-Y_0 \mid X \in A]
+$$
+
+In a randomized trial, this can be estimated as a simple difference in means:
+
+$$
+\hat{\text{ATE}}_A = \bar{Y}^{(1)}_A - \bar{Y}^{(0)}_A
+$$
+
+where $\bar{Y}^{(a)}_A$ is the mean outcome in arm $a$ within $A$.
+
+If $A$ were fixed in advance, this difference in means would be an unbiased estimate of $\text{ATE}_A$. Here, however, $A$ is selected adaptively. The regression tree searches for splits that separate patients with different estimated treatment effects, and the optional threshold retains leaves with sufficiently large mean estimated effects. Sampling noise that makes a candidate subgroup look unusually favorable therefore also makes that subgroup more likely to be selected.
+
+Consequently, evaluating the selected subgroup on the same data used to select it introduces selection optimism:
+
+$$
+\mathbb{E}[\hat{\text{ATE}}_A] = \text{ATE}_A + bias
+$$
+
+The bootstrap estimates this bias by recreating the same selection process. For each of $b = 1, \ldots, B$ bootstrap replicates:
+
+1. Draw bootstrap sample $D_b$ (same size as evaluation set, with replacement).
+2. Re-run VT Stage 2 on $D_b$ to obtain a bootstrap subgroup $A_b$.
+3. Evaluate $\hat{\text{ATE}}_{D_b}(A_b)$, the bootstrap subgroup assessed on the bootstrap data that selected it.
+4. Evaluate $\hat{\text{ATE}}_D(A_b)$, the same bootstrap subgroup assessed on the original evaluation data.
+
+The bootstrap estimate of the selection bias is:
+
+$$
+\widehat{bias}_{boot} = \frac{1}{B}\sum_{b=1}^B \left[\hat{\text{ATE}}_{D_b}(A_b) - \hat{\text{ATE}}_D(A_b)\right]
+$$
+
+The corrected estimator is:
+
+$$
+\hat{\text{ATE}}_{BC}(A) = \hat{\text{ATE}}_D(A) - \widehat{bias}_{boot}
+$$
+
+<Callout type="note" title="Derivation: Why the bootstrap subtraction estimates the bias" collapsible defaultOpen={false}>
+
+The bias comes from evaluating a subgroup on the same sample that selected it. The bootstrap reproduces exactly this distinction between **selection-sample performance** and **performance away from the selection sample**.
+
+**Step 1.** In each bootstrap replicate, $A_b$ is selected using $D_b$ and then evaluated on $D_b$:
+
+$$
+\hat{\text{ATE}}_{D_b}(A_b)
+$$
+
+This is the optimistic quantity. Sampling fluctuations in $D_b$ affect both which subgroup is selected and its estimated treatment effect. Subgroups that happen to look unusually favorable in $D_b$ are preferentially selected.
+
+**Step 2.** Hold the selected subgroup $A_b$ fixed and evaluate that same rule on the original dataset:
+
+$$
+\hat{\text{ATE}}_D(A_b)
+$$
+
+The original dataset represents the empirical population from which $D_b$ was sampled. Because $A_b$ was selected from $D_b$, rather than by searching over $D$ for the subgroup that maximizes this particular estimate, the second quantity does not contain the same bootstrap-sample selection optimism.
+
+**Step 3.** Their difference therefore estimates the optimism produced by selecting and evaluating on the same sample:
+
+$$
+\hat{\text{ATE}}_{D_b}(A_b) - \hat{\text{ATE}}_D(A_b)
+$$
+
+Averaging over bootstrap replicates estimates the expected optimism of the subgroup-selection procedure under the empirical distribution:
+
+$$
+\widehat{bias}_{boot} = \frac{1}{B}\sum_{b=1}^B \left[\hat{\text{ATE}}_{D_b}(A_b) - \hat{\text{ATE}}_D(A_b)\right]
+$$
+
+As $B \to \infty$, the Monte Carlo average converges to the corresponding bootstrap expectation:
+
+$$
+\widehat{bias}_{boot} \xrightarrow{B \to \infty} \mathbb{E}_{boot}\left[\hat{\text{ATE}}_{D_b}(A_b) - \hat{\text{ATE}}_D(A_b)\right]
+$$
+
+This convergence only says that sufficiently many bootstrap replicates accurately estimate the **bootstrap** optimism. For that quantity to estimate the actual selection bias, the bootstrap distribution must also reproduce the sampling behavior of the complete subgroup-selection procedure.
+
+Under bootstrap consistency:
+
+$$
+\widehat{bias}_{boot} \xrightarrow{p} bias
+$$
+
+and the corrected estimator removes the corresponding asymptotic selection optimism:
+
+$$
+\mathbb{E}\left[\hat{\text{ATE}}_{BC}(A) - \text{ATE}_A\right] \to 0
+$$
+
+This is not an exact finite-sample result. Regression-tree selection is discontinuous: small perturbations of the data can change split points, tree structure, and qualifying leaves. Standard bootstrap consistency is therefore not guaranteed for arbitrary tree-selection procedures. The VT bootstrap correction should be understood as an approximate optimism correction unless sufficient stability and regularity conditions hold.
+
+A stronger result follows if subgroup selection itself is consistent. If both the original and bootstrap procedures converge to the same population subgroup $A_0$:
+
+$$
+A \xrightarrow{p} A_0, \qquad A_b \xrightarrow{p} A_0
+$$
+
+then consistency of the treatment-effect estimator gives:
+
+$$
+\hat{\text{ATE}}_D(A) \xrightarrow{p} \text{ATE}_{A_0}
+$$
+
+while the selection optimism, and hence the bootstrap correction, converges to zero. Therefore:
+
+$$
+\hat{\text{ATE}}_{BC}(A) \xrightarrow{p} \text{ATE}_{A_0}
+$$
+
+The bootstrap correction is therefore principally a finite-sample correction for adaptive subgroup selection. Its validity depends on the bootstrap adequately reproducing the selection behavior of VT; it is not exactly unbiased in finite samples.
+
+</Callout>
+
+#### Observational Setting
+
+In observational studies, confounders affect both treatment assignment and outcomes within $A$. Patients who received treatment inside $A$ systematically differ from those who did not, so $\bar{Y}^{(1)}_A - \bar{Y}^{(0)}_A$ is no longer a valid ATE estimate.
+
+Replace the simple difference in means with a Hájek-normalized IPW estimate of the within-subgroup ATE:
+
+$$
+\hat{\text{ATE}}_{IPW}(A) = \frac{\sum_{i \in A} \frac{A_i Y_i}{\hat{e}(X_i)}}{\sum_{i \in A} \frac{A_i}{\hat{e}(X_i)}} - \frac{\sum_{i \in A} \frac{(1-A_i) Y_i}{1-\hat{e}(X_i)}}{\sum_{i \in A} \frac{1-A_i}{1-\hat{e}(X_i)}}
+$$
+
+where $\hat{e}(X_i)$ is a [propensity score](/tracks/causal-inference/propensity-scores/) estimate. The normalized inverse-probability weighting reweights observed outcomes to approximate what would have been seen under random assignment within $A$.
+
+For additional robustness against propensity model misspecification, the doubly-robust AIPW estimator can replace the IPW terms. It remains consistent if either the propensity model or the outcome model is correctly specified, not both. The bootstrap correction procedure is identical either way, replacing $\hat{\text{ATE}}$ with $\hat{\text{ATE}}_{IPW}$ or $\hat{\text{ATE}}_{AIPW}$ throughout.
+
+### 2. Honest Tree Evaluation
+
+Alternatively, subgroup discovery and final treatment-effect estimation can be performed on separate data.
+
+Fit the ITE estimator and regression tree on the data allocated to subgroup discovery, then freeze the resulting tree and subgroup rules. Apply those fixed rules to a separate holdout set that was not used to choose the splits, qualifying leaves, or final subgroup.
+
+The cost is statistical efficiency: part of the available data must be reserved exclusively for final evaluation.
+
+## Limitations
+
+<Callout type="warning" title="VT finds subgroups even when none exist">
+
+Under the global null ($\tau(X) = \text{const}$), VT still identifies a non-empty subgroup in 65–75% of simulations. A bias-corrected subgroup treatment effect that is not meaningfully different from the population treatment effect, together with a non-trivial standard error, is the correct signal that no meaningful subgroup was found.
+
+</Callout>
+
+<Callout type="warning" title="VT tends to underselect">
+
+The threshold-based inclusion criterion favors purity over coverage, typically identifying a subgroup far smaller than the true benefiting population. [CAPITAL](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/policy-trees/) directly addresses this by maximizing subgroup size subject to a minimum ATE constraint.
+
+</Callout>
+
+<Callout type="warning" title="Sample size">
+
+Deng et al. (2023) report that VT's performance degrades substantially below $n = 1{,}000$. At $n = 2{,}000$ sensitivity and AUC are adequate; at $n = 400$ the method is unreliable.
+
+</Callout>
+
+---
+
+Next: [Policy Trees](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/policy-trees/)

@@ -66,6 +66,12 @@ flowchart TD
 
 During training, a treated patient only passes through $h_1$. Gradients flow backward from the loss function, updating the weights of $h_1$ and the shared layer $\Phi$, leaving $h_0$ untouched. Both heads benefit from a robust shared layer trained on every patient, while their treatment-specific parameters remain strictly isolated.
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, use one head $h_a$ per treatment. During training, the observed $A$ routes the patient to $h_a$.
+
+</Callout>
+
 ## Prediction
 
 Once trained, TARNet is primarily used to generate counterfactuals. To predict the individual treatment effect (ITE) for a given patient:
@@ -76,9 +82,18 @@ Once trained, TARNet is primarily used to generate counterfactuals. To predict t
 
 At scale, we compute the ITE for every patient in the dataset. By sorting these scores, we can easily isolate the strongest positive responders (e.g., the top 10% of ITE scores) versus the negative responders (the bottom 10%).
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, the ITE between two treatments is:
+
+$$
+\text{ITE}_{a,a'} = h_a(\Phi(X)) - h_{a'}(\Phi(X))
+$$
+
+</Callout>
+
 ## Limitations
 
 TARNet suffers from **selection bias** in observational data. If treated and untreated populations differ significantly, their representations in $\Phi$ will occupy completely distinct spatial regions. Predicting a counterfactual then forces a head to extrapolate far outside its training distribution. This flaw is resolved by [CFRNet](/tracks/causal-inference/heterogeneous-treatment-effects/cfrnet/).
 
 ---
-

@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 230" font-family="Inter, Helvetica Neue, Arial, sans-serif">
+  <defs>
+    <marker id="arrow-lm-min" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6B7280"/>
+    </marker>
+  </defs>
+
+  <rect width="680" height="230" fill="#FFFFFF"/>
+
+  <!-- Pre-landmark window (0 to 60 min) -->
+  <rect x="160" y="20" width="280" height="150" fill="#F3F4F6" stroke="#E5E7EB" stroke-width="1" rx="3"/>
+
+  <!-- Vertical lines: 0 min, 30 min consult, 60 min landmark -->
+  <line x1="160" y1="20" x2="160" y2="170" stroke="#9CA3AF" stroke-width="1"/>
+  <line x1="300" y1="20" x2="300" y2="170" stroke="#CBD5E1" stroke-width="1" stroke-dasharray="3 3"/>
+  <line x1="440" y1="20" x2="440" y2="170" stroke="#1D4ED8" stroke-width="1.8" stroke-dasharray="5 3"/>
+
+  <!-- Time axis -->
+  <line x1="160" y1="170" x2="625" y2="170" stroke="#374151" stroke-width="1.2" marker-end="url(#arrow-lm-min)"/>
+  <text x="160" y="187" text-anchor="middle" font-size="11" fill="#6B7280">0 min</text>
+  <text x="300" y="187" text-anchor="middle" font-size="11" fill="#9CA3AF">30 min</text>
+  <text x="440" y="187" text-anchor="middle" font-size="11" font-weight="600" fill="#1D4ED8">60 min</text>
+  <text x="605" y="187" text-anchor="middle" font-size="11" fill="#374151">Follow-up</text>
+
+  <!-- Row separators -->
+  <line x1="28" y1="70" x2="635" y2="70" stroke="#E5E7EB" stroke-width="1"/>
+  <line x1="28" y1="120" x2="635" y2="120" stroke="#E5E7EB" stroke-width="1"/>
+
+  <!-- Patient A: dies at 20 min (excluded) -->
+  <text x="28" y="42" font-size="12" font-weight="700" fill="#9CA3AF">Patient A</text>
+  <text x="28" y="57" font-size="10.5" fill="#9CA3AF">Excluded</text>
+  <line x1="160" y1="45" x2="253" y2="45" stroke="#D1D5DB" stroke-width="2.5" stroke-dasharray="4 3"/>
+  <circle cx="253" cy="45" r="5.5" fill="#FCA5A5" stroke="#EF4444" stroke-width="1.2"/>
+
+  <!-- Patient B: treated at 40 min, followed from 60 min -->
+  <text x="28" y="92" font-size="12" font-weight="700" fill="#111827">Patient B</text>
+  <text x="28" y="107" font-size="10.5" fill="#1D4ED8">Treated</text>
+  <line x1="160" y1="95" x2="440" y2="95" stroke="#9CA3AF" stroke-width="1.8"/>
+  <polygon points="347,88 354,95 347,102 340,95" fill="#1D4ED8"/>
+  <circle cx="440" cy="95" r="4.5" fill="#1D4ED8"/>
+  <line x1="440" y1="95" x2="610" y2="95" stroke="#1D4ED8" stroke-width="3"/>
+
+  <!-- Patient C: untreated through 60 min, followed from 60 min -->
+  <text x="28" y="142" font-size="12" font-weight="700" fill="#111827">Patient C</text>
+  <text x="28" y="157" font-size="10.5" fill="#0F766E">Untreated</text>
+  <line x1="160" y1="145" x2="440" y2="145" stroke="#9CA3AF" stroke-width="1.8"/>
+  <circle cx="440" cy="145" r="4.5" fill="#0F766E"/>
+  <line x1="440" y1="145" x2="610" y2="145" stroke="#0F766E" stroke-width="3"/>
+
+  <!-- Legend -->
+  <g transform="translate(80, 214)">
+    <rect x="0" y="-8" width="14" height="10" fill="#F3F4F6" stroke="#CBD5E1" stroke-width="1" rx="1.5"/>
+    <text x="20" y="1" font-size="10.5" fill="#374151">No follow-up</text>
+
+    <circle cx="116" cy="-3" r="4.5" fill="#FCA5A5" stroke="#EF4444" stroke-width="1.2"/>
+    <text x="125" y="1" font-size="10.5" fill="#374151">Excluded death</text>
+
+    <polygon points="236,-8 242,-3 236,2 230,-3" fill="#1D4ED8"/>
+    <text x="247" y="1" font-size="10.5" fill="#374151">Treatment given</text>
+
+    <line x1="358" y1="-3" x2="380" y2="-3" stroke="#1D4ED8" stroke-width="1.6" stroke-dasharray="4 3"/>
+    <text x="386" y="1" font-size="10.5" fill="#374151">Landmark cutoff</text>
+
+    <line x1="494" y1="-3" x2="516" y2="-3" stroke="#374151" stroke-width="2.6"/>
+    <text x="522" y="1" font-size="10.5" fill="#374151">Active follow-up</text>
+  </g>
+</svg>

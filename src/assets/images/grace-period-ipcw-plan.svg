@@ -1,0 +1,75 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 232" font-family="Inter, Helvetica Neue, Arial, sans-serif">
+  <defs>
+    <marker id="arrow-plan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#6B7280"/>
+    </marker>
+    <marker id="arrow-down" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#1D4ED8"/>
+    </marker>
+  </defs>
+
+  <rect width="700" height="232" fill="#FFFFFF"/>
+
+  <!-- Grace period timeline: 0 to 60 min -->
+  <rect x="60" y="28" width="580" height="22" fill="#EFF6FF" stroke="#BFDBFE" stroke-width="1" rx="3"/>
+  <line x1="60" y1="50" x2="660" y2="50" stroke="#374151" stroke-width="1.4" marker-end="url(#arrow-plan)"/>
+  <line x1="60" y1="24" x2="60" y2="54" stroke="#374151" stroke-width="1.4"/>
+  <line x1="640" y1="24" x2="640" y2="54" stroke="#1D4ED8" stroke-width="1.4" stroke-dasharray="4 3"/>
+
+  <!-- Clustered 1 min and 2 min markers near left end -->
+  <line x1="76" y1="24" x2="76" y2="54" stroke="#1D4ED8" stroke-width="1.6"/>
+  <line x1="94" y1="24" x2="94" y2="54" stroke="#1D4ED8" stroke-width="1.6"/>
+
+  <text x="56" y="18" text-anchor="end" font-size="10.5" fill="#374151">0</text>
+  <text x="76" y="18" text-anchor="middle" font-size="10" font-weight="600" fill="#1D4ED8">1</text>
+  <text x="94" y="18" text-anchor="middle" font-size="10" font-weight="600" fill="#1D4ED8">2</text>
+  <text x="640" y="18" text-anchor="middle" font-size="10.5" fill="#1D4ED8">60</text>
+
+  <!-- Bent composite elbow arrows from clustered 1 min and 2 min to tables -->
+  <polyline points="76,54 76,72 195,72 195,86" fill="none" stroke="#1D4ED8" stroke-width="1.5" marker-end="url(#arrow-down)"/>
+  <polyline points="94,54 94,63 485,63 485,86" fill="none" stroke="#1D4ED8" stroke-width="1.5" marker-end="url(#arrow-down)"/>
+
+  <!-- Left Table: 1 min -->
+  <rect x="55" y="92" width="280" height="106" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" rx="4"/>
+  <rect x="55" y="92" width="205" height="26" fill="#F1F5F9" rx="4"/>
+  <rect x="260" y="92" width="75" height="26" fill="#DBEAFE" rx="4"/>
+  <line x1="55" y1="118" x2="335" y2="118" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="260" y1="92" x2="260" y2="198" stroke="#93C5FD" stroke-width="1.2"/>
+
+  <g font-size="10.5" font-weight="700" text-anchor="middle">
+    <text x="86" y="109" fill="#374151">ID</text>
+    <text x="142" y="109" fill="#374151">Age</text>
+    <text x="215" y="109" fill="#374151">Potassium</text>
+    <text x="297" y="109" fill="#1E40AF">Censored</text>
+  </g>
+  <g font-size="10.5" text-anchor="middle" fill="#374151">
+    <text x="86" y="139">A</text><text x="142" y="139">65</text><text x="215" y="139">6.2</text><text x="297" y="139" font-weight="700" fill="#0F766E">0</text>
+    <line x1="65" y1="148" x2="325" y2="148" stroke="#F1F5F9" stroke-width="1"/>
+    <text x="86" y="165">B</text><text x="142" y="165">72</text><text x="215" y="165">6.1</text><text x="297" y="165" font-weight="700" fill="#0F766E">0</text>
+    <line x1="65" y1="174" x2="325" y2="174" stroke="#F1F5F9" stroke-width="1"/>
+    <text x="86" y="190">C</text><text x="142" y="190">81</text><text x="215" y="190">6.5</text><text x="297" y="190" font-weight="700" fill="#0F766E">0</text>
+  </g>
+  <text x="195" y="218" text-anchor="middle" font-size="10.5" fill="#1E40AF">P(C = 0 | X) at 1 min</text>
+
+  <!-- Right Table: 2 min -->
+  <rect x="345" y="92" width="280" height="106" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" rx="4"/>
+  <rect x="345" y="92" width="205" height="26" fill="#F1F5F9" rx="4"/>
+  <rect x="550" y="92" width="75" height="26" fill="#DBEAFE" rx="4"/>
+  <line x1="345" y1="118" x2="625" y2="118" stroke="#CBD5E1" stroke-width="1"/>
+  <line x1="550" y1="92" x2="550" y2="198" stroke="#93C5FD" stroke-width="1.2"/>
+
+  <g font-size="10.5" font-weight="700" text-anchor="middle">
+    <text x="376" y="109" fill="#374151">ID</text>
+    <text x="432" y="109" fill="#374151">Age</text>
+    <text x="505" y="109" fill="#374151">Potassium</text>
+    <text x="587" y="109" fill="#1E40AF">Censored</text>
+  </g>
+  <g font-size="10.5" text-anchor="middle" fill="#374151">
+    <text x="376" y="139">A</text><text x="432" y="139">65</text><text x="505" y="139" font-weight="700" fill="#1D4ED8">6.7</text><text x="587" y="139" font-weight="700" fill="#EF4444">1</text>
+    <line x1="355" y1="148" x2="615" y2="148" stroke="#F1F5F9" stroke-width="1"/>
+    <text x="376" y="165">B</text><text x="432" y="165">72</text><text x="505" y="165" font-weight="700" fill="#1D4ED8">5.9</text><text x="587" y="165" font-weight="700" fill="#0F766E">0</text>
+    <line x1="355" y1="174" x2="615" y2="174" stroke="#F1F5F9" stroke-width="1"/>
+    <text x="376" y="190">C</text><text x="432" y="190">81</text><text x="505" y="190">6.5</text><text x="587" y="190" font-weight="700" fill="#0F766E">0</text>
+  </g>
+  <text x="485" y="218" text-anchor="middle" font-size="10.5" fill="#1E40AF">P(C = 0 | X) at 2 min</text>
+</svg>

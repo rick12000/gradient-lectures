@@ -1,0 +1,61 @@
+---
+title: Landmark Analysis
+sidebar:
+  order: 4
+---
+
+import Callout from '@components/Callout.astro';
+
+Landmark analysis removes immortal time bias in a [grace period](/tracks/causal-inference/grace-periods/) by moving the start of follow-up forward to a fixed cutoff called the landmark time, $t^*$. Patients who die before $t^*$ are dropped, and survivors are classified once by whether they received treatment by $t^*$.
+
+## What It Estimates
+
+Landmark analysis removes all patients who died within the grace period and sets the start of follow-up to the end of the grace period ($t^*$). This means we no longer calculate ATE across the original population. Instead, we calculate ATE for a subsample of the original population contingent on their survival to $t^*$:
+
+$$
+\text{ATE}(t \mid T > t^*) = P(T^1 > t \mid T > t^*) - P(T^0 > t \mid T > t^*)
+$$
+
+<Callout type="example" title="Worked Example: Night-Shift Consult Delay at $t^* = 60$ Minutes" collapsible defaultOpen={false}>
+
+![Comparison of landmark groups for the night-shift consult delay at 60 minutes](../../../../../assets/images/grace-period-landmark-comparison.svg)
+
+*Vector diagram: `Attachments/grace-period-landmark-comparison.svg`*
+
+Returning to the night-shift ward from [Grace Periods](/tracks/causal-inference/grace-periods/), the junior resident waits 30 minutes for a senior consult inside a 60-minute grace period.
+
+Patient A dies at 20 minutes and is dropped entirely, so that early death no longer inflates untreated mortality. Patient B receives the drug at 40 minutes and enters follow-up in the treated group at 60 minutes, while Patient C remains untreated through 60 minutes and enters follow-up in the untreated group.
+
+</Callout>
+
+## Implementation
+
+1. Pick $t^*$ in advance based on clinical meaning.
+2. Keep only patients still alive and uncensored at $t^*$.
+3. Classify each survivor as treated or untreated based on whether treatment started by $t^*$.
+4. Reset follow-up time to start at $t^*$ and estimate the conditional ATE with a standard method such as [IPTW](/tracks/causal-inference/inverse-probability-weighting/), [Matching Methods](/tracks/causal-inference/matching-methods/), or [Double Machine Learning](/tracks/causal-inference/double-machine-learning/).
+5. Repeat across a few plausible values of $t^*$ to check sensitivity to the cutoff.
+
+## Limitations
+
+- **Loss of early events and power**: excluding patients who die before $t^*$ shrinks the sample size and removes any acute treatment benefit or harm occurring inside the grace period.
+- **Delayed treatment dilution**: survivors who start treatment after $t^*$ stay grouped as untreated for the remainder of follow-up, pulling the estimated ATE toward zero when late initiation is common.
+- **Selection bias among survivors**: if early treatment reduces mortality before $t^*$, restricting to survivors enriches the untreated group for patients who were robust enough to survive without it, creating [destructive selection](/tracks/causal-inference/sensitivity-analysis/selection-bias/) (because survival depends on both treatment and unmeasured severity, conditioning on survival opens a collider path and biases the ATE even inside the surviving subsample).
+
+<Callout type="note" title="When Landmarking Matches the Full-Cohort ATE" collapsible defaultOpen={false}>
+
+Under the rule of conditional probability, surviving from eligibility to a later time $t$ equals the probability of surviving through $t^*$ multiplied by the probability of surviving from $t^*$ to $t$ given you were alive at $t^*$:
+
+$$
+P(T^1 > t) = P(T^1 > t^*) \cdot P(T^1 > t \mid T^1 > t^*)
+$$
+
+The same equation holds for untreated patients ($T^0$). Landmark analysis only compares the conditional survival term on the right, ignoring survival inside $[0, t^*]$. It therefore recovers the full-cohort ATE only when three conditions hold:
+
+1. Treatment has no effect on mortality before $t^*$, so $P(T^1 > t^*) = P(T^0 > t^*)$.
+2. Conditioning on survival to $t^*$ introduces no unmeasured confounding between treatment and later risk.
+3. Few untreated survivors start treatment after $t^*$, avoiding dilution of the untreated group.
+
+For example, when evaluating a slow-acting preventive medication such as a statin over a 5-year follow-up with a 1-hour landmark, the drug cannot realistically change mortality inside the first hour, so the landmark estimate closely approximates the full-cohort ATE.
+
+</Callout>

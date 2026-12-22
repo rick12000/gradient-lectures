@@ -16,6 +16,16 @@ $$
 
 The true Individual Treatment Effect ($\text{ITE}_i = Y_{1i} - Y_{0i}$) is unobservable because one potential outcome is always counterfactual. We can never compute the true ITE for a specific patient. However, we can *estimate* their ITE by estimating the CATE for all patients who share their exact covariate profile $X=x$.
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, CATE is the contrast between two of those values:
+
+$$
+\text{CATE}_{a,a'}(x) = \mathbb{E}[Y_a - Y_{a'} \mid X = x]
+$$
+
+</Callout>
+
 ## Basic Meta-Learners
 
 ### S-Learner (Single Model)
@@ -34,6 +44,16 @@ $$
 
 *Drawback*: Flexible ML models (e.g., decision trees) heavily penalize variables that don't explain much variance. If the patient's baseline characteristics $X$ are highly predictive of the outcome but the treatment $A$ has only a minor effect, the model might drop $A$ entirely. This forces the estimated treatment effect $\widehat{\text{CATE}}(x)$ to exactly zero.
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, pass it into the same model $\hat{\mu}(x, a)$ as a categorical feature. The CATE of $a$ versus $a'$ is:
+
+$$
+\widehat{\text{CATE}}_{a,a'}(x) = \hat{\mu}(x, a) - \hat{\mu}(x, a')
+$$
+
+</Callout>
+
 ### T-Learner (Two Models)
 
 Fit entirely separate outcome models for treated and control patients:
@@ -49,6 +69,18 @@ $$
 Estimate CATE as $\widehat{\text{CATE}}(x) = \hat{\mu}_1(x) - \hat{\mu}_0(x)$.
 
 *Drawback*: If one group is small (e.g., a rare experimental drug), its model will be noisy and data-starved. Because the models are entirely separate, the small group cannot borrow statistical strength or structural knowledge from the larger group.
+
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, fit one outcome model per treatment:
+
+$$
+\hat{\mu}_a(x) = \mathbb{E}[Y \mid X = x, A = a]
+$$
+
+The CATE of $a$ versus $a'$ is $\widehat{\text{CATE}}_{a,a'}(x) = \hat{\mu}_a(x) - \hat{\mu}_{a'}(x)$. Note that the data starvation drawback found in binary estimation worsens with multiple treatments, with each additional treatment arm further reducing the available data for each T-learner.
+
+</Callout>
 
 ### X-Learner (Cross-Fitting)
 
@@ -75,21 +107,109 @@ Why? If $e(x)$ is very small, patients with profile $x$ are rarely treated. Ther
 
 </Callout>
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, apply the X-learner separately to each treatment $a$ versus control $A = 0$. The pseudo-effects are:
+
+$$
+D^{a}_i = Y_{ai} - \hat{\mu}_0(X_i)
+$$
+
+For control patients the pseudo-effect is:
+
+$$
+D^{0}_i = \hat{\mu}_a(X_i) - Y_{0i}
+$$
+
+Fit $\hat{\tau}_a(x)$ and $\hat{\tau}_0(x)$ as before. The mixing weight $g(x)$ is the propensity of receiving $a$ rather than $0$, estimated by a multinomial propensity model.
+
+</Callout>
+
 ### R-Learner (Robinson Decomposition)
 
 The R-learner (Nie & Wager, 2021) isolates the pure treatment effect by mathematically stripping away the baseline influence of patient characteristics from both the outcome and the treatment assignment using the Robinson transformation.
 
 1. **Marginal models (Nuisance functions)**: Predict the conditional mean outcome $\hat{m}(X) = \mathbb{E}[Y \mid X]$ and the propensity score $\hat{e}(X) = \mathbb{E}[A \mid X]$. These are estimated using cross-fitting to prevent overfitting.
 2. **Residualize**: Subtract these expected values from what actually happened.
-   - Outcome residual: $\tilde{Y}_i = Y_i - \hat{m}(X_i)$ (The "health surprise")
-   - Treatment residual: $\tilde{A}_i = A_i - \hat{e}(X_i)$ (The "treatment surprise")
-3. **Effect regression (R-loss)**: Minimize the R-loss objective function to find $\widehat{\text{CATE}}(x)$:
+   - Outcome residual: $\tilde{Y}_i = Y_i - \hat{m}(X_i)$
+   - Treatment residual: $\tilde{A}_i = A_i - \hat{e}(X_i)$
+3. **Effect regression (R-loss)**: Regress the outcome residual on the treatment residual with a coefficient $\tau(X)$ that is allowed to vary with patient characteristics:
 
 $$
-\widehat{\text{CATE}}(\cdot) = \arg\min_{\tau} \sum_{i=1}^n \left( \tilde{Y}_i - \tau(X_i)\tilde{A}_i \right)^2
+\hat{\tau}(X) = \arg\min_{\tau} \sum_{i=1}^n \left(\tilde{Y}_i - \tau(X_i)\tilde{A}_i\right)^2
 $$
 
-*Intuition*: By subtracting the expected baseline, we remove the confounding influence of $X$ (via the Frisch-Waugh-Lovell theorem). If a "treatment surprise" (getting treated when it was unlikely) consistently correlates with a "health surprise" (having an unusually good outcome), then the treatment *caused* the health change. This objective function targets the causal signal directly, achieving quasi-oracle convergence rates even if the nuisance models ($\hat{m}$ and $\hat{e}$) converge slowly.
+<Callout type="note" title="How does a variable coefficient work?">
+
+In ordinary linear regression, we might estimate a single fixed slope $\beta$ by minimizing squared error:
+
+$$
+\hat{\beta} = \arg\min_{\beta} \sum_{i=1}^n \left(Y_i - \beta A_i\right)^2
+$$
+
+The R-learner uses the same idea, except the fixed coefficient $\beta$ is replaced by $\tau(X)$, so the slope can differ across values of $X$.
+
+To train this, choose a function class for $\tau(X)$, such as a linear model, spline, tree ensemble, or neural network. For example, with a linear effect model:
+
+$$
+\tau(X_i) = X_i^\top\gamma
+$$
+
+Substituting this into the R-loss gives:
+
+$$
+\hat{\gamma} = \arg\min_{\gamma} \sum_{i=1}^n \left(\tilde{Y}_i - (X_i^\top\gamma)\tilde{A}_i\right)^2
+$$
+
+The model therefore learns the parameters governing how the treatment-effect coefficient changes with $X$. More flexible learners do the same thing with a richer function class for $\tau(X)$.
+
+</Callout>
+
+The fitted $\tau(X)$ is the **conditional average treatment effect**:
+
+$$
+\tau(x) = \mathbb{E}[Y(1)-Y(0)\mid X=x]
+$$
+
+So $\tau(x)$ is the expected causal effect of treatment for patients with characteristics $X=x$. A positive value means treatment increases the expected outcome for that subgroup, while a negative value means it decreases it.
+
+<Callout type="note" title="Why does residualization work?">
+
+Under the partially linear treatment-effect model, the Robinson decomposition gives:
+
+$$
+Y - m(X) = \tau(X)\left(A-e(X)\right) + \varepsilon
+$$
+
+Therefore, after subtracting the conditional expectations of outcome and treatment:
+
+$$
+\tilde{Y} = \tau(X)\tilde{A} + \varepsilon
+$$
+
+The baseline dependence of both $Y$ and $A$ on $X$ has been removed, leaving the treatment residual multiplied by the treatment-effect function. Under conditional unconfoundedness and overlap, the coefficient linking these two residuals is the CATE.
+
+</Callout>
+
+This is essentially **double machine learning with a heterogeneous final-stage coefficient**: standard DML residualizes outcome and treatment and then estimates a fixed coefficient with a final OLS regression, whereas the R-learner replaces that fixed coefficient with $\tau(X)$, allowing the treatment effect to vary with $X$.
+
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, residualize a dummy $A^{(a)}$ for each treatment other than control $A = 0$:
+
+$$
+\tilde{A}^{(a)}_i = A^{(a)}_i - \hat{e}_a(X_i)
+$$
+
+where $\hat{e}_a(X) = \widehat{P}(A = a \mid X)$. The R-loss is:
+
+$$
+\sum_{i=1}^n \left(\tilde{Y}_i - \sum_{a \neq 0} \tau_a(X_i)\, \tilde{A}^{(a)}_i\right)^2
+$$
+
+Each $\tau_a(x)$ is the CATE of treatment $a$ versus control.
+
+</Callout>
 
 ## Advanced HTE Architectures
 
@@ -102,4 +222,3 @@ Basic meta-learners wrap off-the-shelf algorithms. Modern causal inference utili
 - **[Gaussian Process Treatment Models](/tracks/causal-inference/heterogeneous-treatment-effects/gaussian-process-treatment-models/)**: Uses Bayesian non-parametrics to place priors over the response surface, yielding elegant uncertainty quantification.
 
 ---
-

@@ -36,6 +36,16 @@ However, extracting patient profiles from a single decision tree is extremely fr
 
 </Callout>
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, the effect in a node is the vector of mean outcome differences between each treatment and control ($A = 0$). The split criterion is the distance between those two vectors:
+
+$$
+D = \|\tau_L - \tau_R\|
+$$
+
+</Callout>
+
 ## Honest Training Framework
 
 If we use the exact same patients to determine the tree structure and to estimate the final predictive treatment effect in each leaf, our estimates will be heavily biased by selection. The tree will "cherry-pick" splits that artificially inflate the apparent treatment effect heterogeneity simply due to random noise in the training data.
@@ -88,6 +98,18 @@ $$
 $$
 \tilde{A} = A - \hat{e}(X)
 $$
+
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, residualize a dummy $A^{(a)}$ for each treatment other than control:
+
+$$
+\tilde{A}^{(a)} = A^{(a)} - \hat{e}_a(X)
+$$
+
+where $\hat{e}_a(X) = \widehat{P}(A = a \mid X)$.
+
+</Callout>
 
 ---
 

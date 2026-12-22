@@ -58,12 +58,30 @@ The symmetric derivation holds for control patients, yielding $\mathbb{E}[Y_0]$,
 
 <Callout type="info" title="Exploration: Weighting vs. Matching" collapsible defaultOpen={false}>
 
-Rather than weighting, we could perform [Propensity Score Matching](/tracks/causal-inference/matching-methods/) using $e(X)$. This solves the curse of dimensionality and the arbitrary feature importance flaws of naive greedy matching.
+Rather than weighting, we could perform [Propensity Score Matching](/tracks/causal-inference/matching-methods/) using $e(X)$. This solves the curse of dimensionality and the arbitrary feature importance flaws of naive greedy matching (see [Propensity Scores](/tracks/causal-inference/propensity-scores/)).
 
 However, IPTW is frequently preferred over matching because:
 1. **Data Utilization**: Matching discards patients who don't find a pair, throwing away valuable data and subtly shifting the estimand away from the true population ATE. IPTW uses the entire dataset by simply down-weighting them.
 2. **No Arbitrary Rules**: Matching requires arbitrary methodological choices (caliper sizes, matching ratios like 1-to-1 vs 1-to-k, with or without replacement). IPTW requires no such rules; the scores directly translate to weights.
 3. **Smoothness**: Matching creates discontinuous "step-functions" (a patient is either matched or ignored). IPTW applies a smooth, continuous weight across the whole distribution.
+
+</Callout>
+
+<Callout type="info" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, weight each patient by the inverse probability of the treatment they actually received:
+
+$$
+w_i = \frac{1}{e_{A_i}(X_i)}
+$$
+
+where $e_a(X) = P(A = a \mid X)$. The estimated mean outcome under treatment $a$ is:
+
+$$
+\widehat{\mathbb{E}[Y_a]} = \frac{1}{n}\sum_{i=1}^n \frac{1\{A_i = a\} Y_i}{e_a(X_i)}
+$$
+
+The ATE of $a$ versus $a'$ is the difference of these two means.
 
 </Callout>
 
@@ -85,47 +103,98 @@ We prove consistency for the treated term $\mathbb{E}\left[\frac{A(Y - \hat{m}_1
 
 **Case 1: Correct propensity score, wrong outcome model**
 
-Assume $e(X)$ is true, but $\hat{m}_1(X) \neq \mathbb{E}[Y_1 \mid X]$. Expanding $Y = Y_1$ when $A=1$ and conditioning on $X$:
+Assume $e(X)$ is correct, but $\hat{m}_1(X)$ is misspecified. Since $Y = Y_1$ when $A=1$:
 
 $$
-= \mathbb{E}_X\left[\frac{1}{e(X)} \mathbb{E}[A(Y_1 - \hat{m}_1(X)) \mid X]\right] + \mathbb{E}[\hat{m}_1(X)]
+\mathbb{E}\left[\frac{A(Y_1 - \hat{m}_1(X))}{e(X)} + \hat{m}_1(X)\right]
 $$
 
-Factoring out terms fixed by $X$ and substituting $e(X) = \mathbb{E}[A \mid X]$:
+Conditioning the entire expression on $X$:
 
 $$
-= \mathbb{E}_X\left[\frac{1}{e(X)} (Y_1 - \hat{m}_1(X)) e(X)\right] + \mathbb{E}[\hat{m}_1(X)]
+= \mathbb{E}_X\left[\mathbb{E}\left[\frac{A(Y_1 - \hat{m}_1(X))}{e(X)} + \hat{m}_1(X) \mid X\right]\right]
 $$
 
 $$
-= \mathbb{E}[Y_1] - \mathbb{E}[\hat{m}_1(X)] + \mathbb{E}[\hat{m}_1(X)] = \mathbb{E}[Y_1]
+= \mathbb{E}_X\left[\frac{1}{e(X)}\mathbb{E}[A(Y_1 - \hat{m}_1(X)) \mid X] + \hat{m}_1(X)\right]
 $$
 
-The propensity score correctly balances the populations, canceling the outcome model's bias in expectation.
+Under ignorability, $A \perp Y_1 \mid X$, so:
+
+$$
+= \mathbb{E}_X\left[\frac{1}{e(X)}\mathbb{E}[A \mid X]\mathbb{E}[Y_1 - \hat{m}_1(X) \mid X] + \hat{m}_1(X)\right]
+$$
+
+Since the propensity score is correct, $\mathbb{E}[A \mid X] = e(X)$:
+
+$$
+= \mathbb{E}_X\left[\mathbb{E}[Y_1 - \hat{m}_1(X) \mid X] + \hat{m}_1(X)\right]
+$$
+
+$$
+= \mathbb{E}_X\left[\mathbb{E}[Y_1 \mid X] - \hat{m}_1(X) + \hat{m}_1(X)\right]
+$$
+
+$$
+= \mathbb{E}_X[\mathbb{E}[Y_1 \mid X]] = \mathbb{E}[Y_1]
+$$
+
+The correct propensity score therefore makes the weighted residual exactly correct the misspecified outcome prediction.
 
 **Case 2: Correct outcome model, wrong propensity score**
 
-Assume $\hat{m}_1(X) = \mathbb{E}[Y_1 \mid X]$, but $e(X)$ is misspecified. Grouping terms:
+Assume $\hat{m}_1(X) = \mathbb{E}[Y_1 \mid X]$, but $e(X)$ is misspecified. Again:
 
 $$
-= \mathbb{E}\left[\frac{A(Y_1 - \hat{m}_1(X))}{e(X)}\right] + \mathbb{E}[\hat{m}_1(X)]
+\mathbb{E}\left[\frac{A(Y_1 - \hat{m}_1(X))}{e(X)} + \hat{m}_1(X)\right]
 $$
 
-Conditioning the first term on $X$ isolates the residual.
+Conditioning the entire expression on $X$:
 
 $$
-= \mathbb{E}_X\left[\frac{1}{e(X)} \mathbb{E}[A \mid X] \mathbb{E}[Y_1 - \hat{m}_1(X) \mid X]\right] + \mathbb{E}[\hat{m}_1(X)]
+= \mathbb{E}_X\left[\mathbb{E}\left[\frac{A(Y_1 - \hat{m}_1(X))}{e(X)} + \hat{m}_1(X) \mid X\right]\right]
 $$
 
-Because the outcome model is exact, the expected residual $\mathbb{E}[Y_1 - \hat{m}_1(X) \mid X] = 0$. The weighted term vanishes entirely.
-
 $$
-= 0 + \mathbb{E}[\mathbb{E}[Y_1 \mid X]] = \mathbb{E}[Y_1]
+= \mathbb{E}_X\left[\frac{1}{e(X)}\mathbb{E}[A(Y_1 - \hat{m}_1(X)) \mid X] + \hat{m}_1(X)\right]
 $$
 
-The estimator is consistently unbiased if at least one component is correctly specified.
+Under ignorability, the treatment assignment separates from the residual:
+
+$$
+= \mathbb{E}_X\left[\frac{\mathbb{E}[A \mid X]}{e(X)}\mathbb{E}[Y_1 - \hat{m}_1(X) \mid X] + \hat{m}_1(X)\right]
+$$
+
+Because the outcome model is correct:
+
+$$
+\mathbb{E}[Y_1 - \hat{m}_1(X) \mid X] = \mathbb{E}[Y_1 \mid X] - \hat{m}_1(X) = 0
+$$
+
+Therefore the entire weighted residual vanishes, regardless of the misspecified propensity score:
+
+$$
+= \mathbb{E}_X\left[\frac{\mathbb{E}[A \mid X]}{e(X)}(0) + \hat{m}_1(X)\right]
+$$
+
+$$
+= \mathbb{E}_X[\hat{m}_1(X)] = \mathbb{E}_X[\mathbb{E}[Y_1 \mid X]] = \mathbb{E}[Y_1]
+$$
+
+The symmetric argument holds for the control term, yielding $\mathbb{E}[Y_0]$. Therefore, AIPTW consistently estimates the ATE if **either** the propensity score model or the outcome model is correctly specified.
+
+</Callout>
+
+<Callout type="info" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $A$ takes more than two categorical values, the doubly robust mean under treatment $a$ is:
+
+$$
+\widehat{\mathbb{E}[Y_a]}^{\text{DR}} = \frac{1}{n}\sum_{i=1}^n \left[\frac{1\{A_i = a\}(Y_i - \hat{m}_a(X_i))}{e_a(X_i)} + \hat{m}_a(X_i)\right]
+$$
+
+The ATE of $a$ versus $a'$ is the difference of these two means.
 
 </Callout>
 
 ---
-

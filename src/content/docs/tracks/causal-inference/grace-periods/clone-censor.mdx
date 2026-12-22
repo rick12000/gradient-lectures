@@ -1,0 +1,35 @@
+---
+title: Clone-Censor
+sidebar:
+  order: 2
+---
+
+import Callout from '@components/Callout.astro';
+
+Clone censoring duplicates every patient into both treated and untreated groups at eligibility time. It then stops following (censors) each duplicate (clone) the moment its treatment assignment is no longer viable.
+
+## Methodology
+
+Let us start at $t = 0$. At this point, a patient could still either be treated or not treated. We thus create two versions (clones) of each patient, one provisionally assigned to treatment and one to no treatment.
+
+<Callout type="note" title="Notation">
+
+$g$ marks the treatment a clone assumes, $g = 1$ for treated and $g = 0$ for untreated. It records the assumption, not the care the patient received.
+
+</Callout>
+
+We now follow each treated and untreated clone of each patient, and censor a clone the moment its assumed treatment assignment is no longer viable. Censoring means we drop the clone from the data and record the time at which it is dropped.
+
+Reworking the patient assignment diagram from [Grace Periods](/tracks/causal-inference/grace-periods/):
+
+![Clone-censor timeline for patients A, B, and C within the grace period](../../../../../assets/images/grace-period-clone-censor-timeline.svg)
+
+*Vector diagram: `Attachments/grace-period-clone-censor-timeline.svg`*
+
+- Patient A dies at 20 minutes. At the time of death, both $g$ clones were still viable (the treated clone was still eligible for treatment, and the untreated clone was still eligible to avoid treatment). We thus do not censor either clone, and both of these rows end up in the final data (this patient's death adds one observation to the treated group and one identical observation to the untreated group).
+- Patient B receives treatment at 40 minutes. This means the $g = 0$ clone can no longer avoid treatment and becomes unviable. It is then censored at 40 minutes.
+- Patient C is still untreated by the end of the grace period. This means the $g = 1$ clone is no longer viable, since this patient was not treated within the treatment assignment window. We thus censor it at 60 minutes, at the end of the assignment window, when it first became unviable.
+
+## Censorship Is Not Enough
+
+Because the sicker patients leave the untreated clone through censoring, the surviving uncensored clones become healthier and still bias the ATE. [Inverse Probability of Censoring Weights](/tracks/causal-inference/grace-periods/inverse-probability-of-censoring-weights/) corrects that bias by reweighting the uncensored clones.

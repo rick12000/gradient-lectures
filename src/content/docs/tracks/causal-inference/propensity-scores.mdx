@@ -51,7 +51,7 @@ $$
 Since $e(X) = P(A=1 \mid e(X))$, we conclude that $P(A=1 \mid Y_1, Y_0, e(X)) = P(A=1 \mid e(X))$, proving that $Y_1, Y_0 \perp A \mid e(X)$.
 </Callout>
 
-This dimensionality reduction is extremely powerful. Instead of trying to find exact matches for every single patient characteristic (which becomes impossible with many variables—the "curse of dimensionality"), we only need to adjust for this single probability score. Crucially, matching patients on $e(X)$ balances their covariates *on average* across the treated and control groups, even if any two matched patients differ significantly in their specific $X$ values.
+This dimensionality reduction is extremely powerful. Instead of trying to find exact matches for every single patient characteristic (which becomes impossible with many variables, the "curse of dimensionality"), we only need to adjust for this single probability score. Crucially, matching patients on $e(X)$ balances their covariates *on average* across the treated and control groups, even if any two matched patients differ significantly in their specific $X$ values.
 
 <Callout type="note" title="Worked Example: Balance on Average" collapsible defaultOpen={false}>
 Consider two covariates: Age and Blood Pressure (BP). 
@@ -63,6 +63,16 @@ Two distinct patients might share the exact same propensity score $e(X) = 0.6$:
 If we pair them, the match is terrible on an *individual* level (Age and BP are wildly different). However, Propensity Score Matching guarantees **expectation balance**: $\mathbb{E}[X \mid A=1, e(X)] = \mathbb{E}[X \mid A=0, e(X)]$. 
 
 If we match 100 treated patients with $e(X) = 0.6$ to 100 control patients with $e(X) = 0.6$, the *average* Age and *average* BP across all 100 treated patients will perfectly match the averages across the 100 control patients. As long as the outcome model relies on these averages (as the ATE does), individual imbalance cancels out, and confounding is successfully removed at the population level.
+</Callout>
+
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+When $A$ takes more than two categorical values, the propensity score for each value $a$ is:
+
+$$
+e_a(X) = P(A = a \mid X)
+$$
+
+If treatment assignment is ignorable given $X$, it is also ignorable given $e_a(X)$.
 </Callout>
 
 ## Estimation and Calibration
@@ -77,7 +87,19 @@ $$
 
 Logistic regression yields well-calibrated probabilities natively. Highly flexible machine learning models (like gradient boosted trees) can minimize classification error, but they often "over-segregate" patients, producing extreme scores near 0 or 1. This violates the [positivity](/tracks/causal-inference/fundamental-assumptions/) assumption (we need some uncertainty in who gets treated to make comparisons). If non-linear models are used, their outputs must be explicitly calibrated (e.g., via Platt scaling) to represent true probabilities rather than mere rankings.
 
+<Callout type="note" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+When $A$ takes more than two categorical values, replace logistic regression with multinomial logistic regression. Relative to control $A = 0$, each other value $a$ satisfies:
+
+$$
+\log\left(\frac{e_a(X)}{e_0(X)}\right) = \beta_{a0} + \beta_a^\top X
+$$
+</Callout>
+
 ## Diagnostics and Overlap
+
+Positivity diagnostics ensure that there are no treated patients with missing untreated counterfactuals, or vice versa. Comparability diagnostics check whether the covariates $X$ are well balanced between treated and untreated patients.
+
+### Positivity Diagnostic
 
 The [positivity](/tracks/causal-inference/fundamental-assumptions/) assumption requires $0 < e(X) < 1$. To diagnose overlap, plot the empirical distribution of $\hat{e}(X)$ separately for the treated and control groups.
 
@@ -88,6 +110,35 @@ If distributions do not overlap sufficiently:
 - **Truncation**: Cap scores at bounds to control variance.
 
 Both methods trade bias for variance and change the question we are answering: they estimate the causal effect only for the specific subpopulation where overlap exists, no longer the global Average Treatment Effect (ATE).
+
+### Comparability Diagnostic
+
+After fitting a propensity model, each patient is assigned an inverse propensity weight:
+
+$$
+w_i = \frac{A_i}{\hat{e}(X_i)} + \frac{1 - A_i}{1 - \hat{e}(X_i)}
+$$
+
+Using these weights, calculate the weighted standardized mean difference between treated and untreated patients for each covariate $X_j$:
+
+$$
+\text{SMD}_j = \frac{\bar{X}_j^{w,1} - \bar{X}_j^{w,0}}{\sqrt{\bigl((s_j^{1})^2 + (s_j^{0})^2\bigr)/2}}
+$$
+
+Where:
+- $\bar{X}_j^{w,1}$ and $\bar{X}_j^{w,0}$ are the $w_i$-weighted means of $X_j$ in the treated and untreated groups (these are calculated across all patients in each group, individually).
+- $s_j^{1}$ and $s_j^{0}$ are the unweighted standard deviations of $X_j$ in each group.
+
+Repeat this for every covariate and summarize the results in a table of $\text{SMD}_j$ values:
+
+| Covariate | Weighted SMD |
+|---|---|
+| Age | $0.04$ |
+| CRP | $0.07$ |
+| Fever | $0.38$ |
+| eGFR | $0.22$ |
+
+The table shows whether imbalance remains and which covariate it sits in. Values below $0.1$ are conventionally treated as balanced. This tells us whether, after reweighting by the propensity score, treated and untreated patients still differ on covariates.
 
 ## Usage Strategies
 

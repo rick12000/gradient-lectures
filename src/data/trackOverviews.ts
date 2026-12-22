@@ -1,10 +1,9 @@
-export type TrackVariant = 'experimentation' | 'bayesian' | 'causal' | 'agentic';
+export type TrackVariant = 'experimentation' | 'bayesian' | 'causal';
 
 export type TrackOverviewId =
   | 'experimentation'
   | 'bayesian-statistics'
-  | 'causal-inference'
-  | 'agentic-coding';
+  | 'causal-inference';
 
 export interface TrackNoteItem {
   title: string;
@@ -46,7 +45,7 @@ export const trackOverviews: Record<TrackOverviewId, TrackOverviewConfig> = {
   experimentation: {
     number: 'Track 01',
     title: 'Experimentation',
-    hours: 4,
+    hours: 1,
     tag: 'theory',
     href: '/tracks/experimentation/',
     cardDescription:
@@ -116,7 +115,7 @@ export const trackOverviews: Record<TrackOverviewId, TrackOverviewConfig> = {
   'bayesian-statistics': {
     number: 'Track 02',
     title: 'Bayesian Statistics',
-    hours: 1,
+    hours: 2,
     tag: 'theory',
     href: '/tracks/bayesian-statistics/',
     cardDescription:
@@ -163,10 +162,10 @@ export const trackOverviews: Record<TrackOverviewId, TrackOverviewConfig> = {
     tag: 'theory',
     href: '/tracks/causal-inference/',
     cardDescription:
-      'Observational causal inference — DAGs, matching methods, propensity scores, IPW, and heterogeneous treatment effects like Causal Forests and CFRNet.',
+      'Observational causal inference — DAGs, matching methods, propensity scores, IPW, grace periods, sensitivity analysis, and heterogeneous treatment effects from Causal Forests to policy trees.',
     variant: 'causal',
     summary:
-      'Statistical methods for estimating causal effects from observational data — from foundational assumptions and DAGs through matching, propensity scores, and heterogeneous treatment effects.',
+      'Statistical methods for estimating causal effects from observational data — from foundational assumptions and DAGs through matching, propensity scores, and time-to-treatment grace periods, sensitivity to unmeasured confounding, and heterogeneous treatment effects with subgroup discovery.',
     sections: [
       {
         notes: [
@@ -203,6 +202,46 @@ export const trackOverviews: Record<TrackOverviewId, TrackOverviewConfig> = {
         ],
       },
       {
+        title: 'Grace Periods',
+        notes: [
+          {
+            title: 'Grace Periods',
+            href: '/tracks/causal-inference/grace-periods/',
+            description: 'Immortal time bias and aligning time zero when treatment can start within a window.',
+          },
+          {
+            title: 'Clone-Censor',
+            href: '/tracks/causal-inference/grace-periods/clone-censor/',
+            description: 'Cloning patients at eligibility and censoring clones that break their assigned rule.',
+          },
+          {
+            title: 'Inverse Probability of Censoring Weights',
+            href: '/tracks/causal-inference/grace-periods/inverse-probability-of-censoring-weights/',
+            description: 'Reweighting remaining clones to correct for informative censoring.',
+          },
+          {
+            title: 'Landmark Analysis',
+            href: '/tracks/causal-inference/grace-periods/landmark-analysis/',
+            description: 'Moving time zero to a landmark and estimating the effect among survivors.',
+          },
+        ],
+      },
+      {
+        title: 'Sensitivity Analysis',
+        notes: [
+          {
+            title: 'Omitted Variable Bias',
+            href: '/tracks/causal-inference/sensitivity-analysis/omitted-variable-bias/',
+            description: 'How much unmeasured confounding it would take to change an ATE estimate.',
+          },
+          {
+            title: 'Selection Bias',
+            href: '/tracks/causal-inference/sensitivity-analysis/selection-bias/',
+            description: 'Non-random inclusion into the analysis and how it biases effects.',
+          },
+        ],
+      },
+      {
         title: 'Heterogeneous Treatment Effects',
         notes: [
           {
@@ -226,42 +265,34 @@ export const trackOverviews: Record<TrackOverviewId, TrackOverviewConfig> = {
             description: 'Tree-based nonparametric CATE estimation.',
           },
           {
+            title: 'HTE Calibration and Evaluation',
+            href: '/tracks/causal-inference/heterogeneous-treatment-effects/hte-calibration-and-evaluation/',
+            description: 'Evaluating CATE models when individual treatment effects are never observed.',
+          },
+          {
             title: 'Gaussian Process Treatment Models',
             href: '/tracks/causal-inference/heterogeneous-treatment-effects/gaussian-process-treatment-models/',
             description: 'Bayesian nonparametric CATE estimation.',
           },
         ],
       },
-    ],
-  },
-  'agentic-coding': {
-    number: 'Track 04',
-    title: 'Agentic Coding',
-    hours: 2,
-    tag: 'practice',
-    href: '/tracks/agentic-coding/',
-    cardDescription:
-      'Practical patterns, tradeoffs, and workflow archetypes for using AI effectively during software development.',
-    variant: 'agentic',
-    summary:
-      'A practical guide to effectively utilizing AI coding assistants. Covers AI workflow archetypes, prompt instructions, and creating specialized agent skills.',
-    sections: [
       {
+        title: 'Subgroup Analysis',
         notes: [
           {
-            title: 'AI Workflow Tips',
-            href: '/tracks/agentic-coding/ai-workflow-tips/',
-            description: 'Practical patterns, tradeoffs, and workflow archetypes for using AI.',
+            title: 'Virtual Twins',
+            href: '/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/virtual-twins/',
+            description: 'Two-stage subgroup discovery from estimated individual treatment effects.',
           },
           {
-            title: 'Prompt Instructions and Skills',
-            href: '/tracks/agentic-coding/prompt-instructions-and-skills/',
-            description: 'How to setup reusable prompt instructions and modular skills.',
+            title: 'Model-Based Recursive Partitioning',
+            href: '/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/model-based-recursive-partitioning/',
+            description: 'Recursive splitting when outcome-model parameters vary across covariates.',
           },
           {
-            title: 'Worked Example - Metric-Driven Optimization',
-            href: '/tracks/agentic-coding/worked-example-metric-driven-optimization/',
-            description: 'Standardized workflow to propose and evaluate candidate solutions.',
+            title: 'Policy Trees',
+            href: '/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/policy-trees/',
+            description: 'Learning who to treat directly by optimizing estimated treatment benefit.',
           },
         ],
       },
@@ -274,5 +305,4 @@ export const TRACK_ORDER: TrackOverviewId[] = [
   'experimentation',
   'bayesian-statistics',
   'causal-inference',
-  'agentic-coding',
 ];

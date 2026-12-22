@@ -1,0 +1,218 @@
+---
+title: Model-Based Recursive Partitioning
+sidebar:
+  order: 2
+---
+
+import Callout from '@components/Callout.astro';
+
+<Callout type="warning" title="Work in Progress">
+
+This note contains preliminary content and may be poorly structured. It may also need restructuring.
+
+</Callout>
+
+Model-Based Recursive Partitioning (MOB) recursively splits the population when the parameters of a fitted outcome model are unstable across covariates.
+
+For the rest of this note, assume an OLS outcome model:
+
+$$
+Y_i=\alpha+\beta A_i+\epsilon_i
+$$
+
+Here, $A_i\in\{0,1\}$ is treatment, $\alpha$ is the control-group mean, and $\beta$ is the treatment effect. Candidate partitioning covariates are $X_1,\ldots,X_p$.
+
+Using OLS keeps the fitting and splitting mechanics explicit. The same framework can be extended to other parameterized models when they provide analogous observation-level score or estimating-function contributions.
+
+## 1. Train the MOB Tree
+
+### 1.1 Fit the Model in the Current Node
+
+At the root, fit the OLS model using every observation.
+
+Suppose this gives $\hat\alpha=10$ and $\hat\beta=2$. The current node therefore uses a common estimated treatment effect of $2$ for all patients.
+
+The first diagram shows the state of the algorithm before any subgroup search: one population, one fitted regression, and one treatment coefficient.
+
+### 1.2 Compute Observation-Level Scores
+
+OLS minimizes the residual sum of squares:
+
+$$
+RSS(\alpha,\beta)=\sum_{i=1}^n(Y_i-\alpha-\beta A_i)^2
+$$
+
+Each observation contributes its own squared error. After fitting the model, define its residual as $e_i=Y_i-\hat Y_i$.
+
+The contribution of observation $i$ to the estimating equations is proportional to:
+
+$$
+s_{\alpha,i}=e_i,\qquad s_{\beta,i}=A_i e_i
+$$
+
+The treatment score $s_{\beta,i}$ is therefore the treated observation's residual. Positive values push $\beta$ upward and negative values push it downward.
+
+At the OLS solution, these scores balance over the complete node:
+
+$$
+\sum_i s_{\alpha,i}=0,\qquad \sum_i s_{\beta,i}=0
+$$
+
+Balance over the whole node does not imply balance within every part of the covariate space.
+
+<Callout type="note" title="Why scores are useful">
+
+If younger treated patients mostly have positive treatment scores while older treated patients mostly have negative treatment scores, the single fitted $\hat\beta$ is averaging over two different treatment effects even though the total treatment score is zero.
+
+</Callout>
+
+The updated diagram shows why MOB keeps the individual scores instead of stopping once OLS has found coefficients whose total gradients are zero.
+
+### 1.3 Test Each Candidate Covariate for Parameter Instability
+
+MOB now checks whether the observation-level scores vary systematically with each candidate $X_j$.
+
+For treatment-effect heterogeneity, the relevant null hypothesis for covariate $X_j$ is:
+
+$$
+H_0:\beta\text{ is constant across }X_j
+$$
+
+For a continuous covariate such as age, sort observations by that covariate and accumulate their treatment scores:
+
+$$
+S_k=\sum_{i=1}^k s_{\beta,(i)}
+$$
+
+If $\beta$ is stable across age, the standardized cumulative score process should show only random fluctuation. A sustained excursion indicates that one part of the age distribution pushes $\beta$ in a different direction from another.
+
+MOB uses an M-fluctuation test or related score-based instability test to convert that departure into a p-value.
+
+These are parameter-instability p-values, not ordinary OLS coefficient p-values for the partitioning covariates.
+
+Suppose the tests produce:
+
+| Covariate | Adjusted instability p-value |
+|---|---:|
+| Age | 0.002 |
+| Baseline severity | 0.31 |
+| Biomarker | 0.08 |
+
+MOB adjusts for testing several candidate covariates within the node. If none is significant, the node stops. Here, age is selected.
+
+The third diagram makes the variable-selection step explicit: age is chosen because its score process shows the strongest statistically significant instability.
+
+<Callout type="note" title="Variation: Testing more than the treatment coefficient" collapsible defaultOpen={false}>
+
+MOB can test several model parameters simultaneously. In the OLS model, this can include both $s_{\alpha,i}$ and $s_{\beta,i}$.
+
+Testing only $s_{\beta,i}$ directly targets treatment-effect instability. Including $s_{\alpha,i}$ also allows baseline-outcome instability to trigger a split.
+
+</Callout>
+
+### 1.4 Choose the Cutoff for the Selected Covariate
+
+After selecting age, MOB searches admissible age cutoffs.
+
+For each candidate cutoff $c$, split the node into $Age\le c$ and $Age>c$, fit the OLS model separately in both children, and calculate:
+
+$$
+RSS(c)=RSS_L(c)+RSS_R(c)
+$$
+
+Choose the cutoff with the smallest combined residual sum of squares:
+
+$$
+\hat c=\arg\min_c RSS(c)
+$$
+
+Suppose the minimum occurs at $Age=50$.
+
+The instability test therefore selected age, while the RSS search selected the cutoff $50$. These are separate operations.
+
+Minimum child-node sizes restrict which cutoffs are admissible.
+
+The fourth diagram completes the split-selection step. The variable came from the instability test; the threshold came from comparing candidate child-model fits.
+
+### 1.5 Refit the Model in Both Children
+
+Refit the original OLS model independently in each child:
+
+$$
+Y_i=\alpha_L+\beta_LA_i+\epsilon_i
+$$
+
+and:
+
+$$
+Y_i=\alpha_R+\beta_RA_i+\epsilon_i
+$$
+
+Suppose the fitted effects are $\hat\beta_L=5$ for $Age\le50$ and $\hat\beta_R=-1$ for $Age>50$.
+
+The original estimate $\hat\beta=2$ was therefore pooling two regions with substantially different treatment effects.
+
+Each child now becomes its own node. Within each one, MOB repeats the same operations: fit OLS, compute scores, test candidate covariates, select a variable if instability remains, choose its cutoff, and refit the resulting children.
+
+The final training diagram shows the recursive structure. A later split on severity within the younger branch could produce a terminal subgroup such as $Age\le50$ and $Severity>12$, even though each individual split used only one covariate.
+
+Recursion stops separately within each branch when no adjusted instability test is significant or when a structural restriction such as minimum node size or maximum depth is reached.
+
+## 2. Interpret the Final Tree
+
+Each terminal leaf contains its own fitted regression:
+
+$$
+Y_i=\alpha_l+\beta_lA_i+\epsilon_i
+$$
+
+The leaf-specific $\hat\beta_l$ is the estimated treatment effect for that subgroup.
+
+Differences in $\beta_l$ across leaves indicate treatment-effect heterogeneity. Differences in $\alpha_l$ with relatively stable $\beta_l$ instead indicate baseline-risk or prognostic heterogeneity.
+
+<Callout type="warning" title="A split is not automatically predictive">
+
+If both intercept and treatment scores were used in the instability test, a split may have been triggered by baseline-outcome instability rather than by a change in treatment effect. Interpret the fitted leaf coefficients, not the split variable alone.
+
+</Callout>
+
+## 3. Multiplicity and Inference
+
+Within each node, MOB tests several candidate covariates and adjusts those instability tests for multiple comparisons.
+
+This controls variable selection within that node, but it does not make every inferential statement in the final adaptive tree valid.
+
+<Callout type="warning" title="Recursive selection">
+
+Once the tree begins splitting, additional tests are performed in data-dependent child nodes. Standard within-node multiplicity adjustment does not generally provide global error control over every split in the final tree.
+
+</Callout>
+
+The same data are also usually used to discover the tree and estimate the terminal-node treatment effects. Standard confidence intervals for $\hat\beta_l$ therefore do not account for subgroup selection.
+
+For confirmatory subgroup effects, use independent evaluation data or another procedure designed for post-selection inference.
+
+## 4. Limitations
+
+- Shrinking Samples: Every split reduces the observations available for later OLS fits, increasing variance and reducing power in deeper nodes
+- Restricted Interaction Structure: Each split uses one covariate and one cutoff, so multivariable heterogeneity must be represented through recursive axis-aligned partitions
+- Model Dependence: Detected instability depends on the specified outcome model and the parameters being tested
+- Recursive Multiplicity: Within-node correction does not provide general multiplicity control over the complete adaptive tree
+- Post-Selection Inference: Standard leaf-level uncertainty estimates do not account for the fact that the subgroup was selected from the same data
+- Tree Instability: Small changes in early splits can substantially alter the downstream tree
+
+## Comparison to [Virtual Twins](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/virtual-twins/)
+
+| Property | MOB | [Virtual Twins](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/virtual-twins/) |
+|---|---|---|
+| Base quantity | Model parameter scores | Estimated individual treatment effects |
+| Split variable selection | Parameter-instability test | Tree objective |
+| Cutoff selection | Child-model fit after variable selection | Tree objective |
+| Individual split | One covariate at a time | One covariate at a time for a standard Stage 2 tree |
+| Treatment effect in leaf | Refit $\hat\beta_l$ | Average estimated treatment effect |
+| Multiplicity | Adjusted instability tests within each node | No equivalent default testing framework |
+| Main statistical cost | Smaller local samples and adaptive inference | Error in first-stage treatment-effect estimation and adaptive selection |
+
+---
+
+Next: [Policy Trees](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/policy-trees/)

@@ -46,7 +46,7 @@ The coefficient $\hat{\theta}$ from this final regression is your Average Treatm
 
 </Callout>
 
-<Callout type="info" title="Derivation: Why Residualization Works" collapsible defaultOpen={false}>
+<Callout type="info" title="Derivation: How Residualization Works" collapsible defaultOpen={false}>
 
 Taking the expectation of the outcome conditional on $X$:
 
@@ -67,6 +67,38 @@ $$
 $$
 
 This leaves a clean linear relationship between the residuals, allowing us to estimate $\theta$ directly via OLS.
+
+</Callout>
+
+<Callout type="info" title="Extension: Multiple Categorical Treatments" collapsible defaultOpen={false}>
+
+When $T$ takes more than two categorical values, replace the single treatment column with one dummy per treatment other than control. $T^{(a)} = 1$ if the patient received treatment $a$ and $0$ otherwise.
+
+| Patient | $T$ | $T^{(1)}$ | $T^{(2)}$ |
+|---|---|---|---|
+| 1 | $0$ (control) | $0$ | $0$ |
+| 2 | $1$ | $1$ | $0$ |
+| 3 | $2$ | $0$ | $1$ |
+
+The outcome residual is unchanged:
+
+$$
+\tilde{Y} = Y - \hat{Y}
+$$
+
+Fit a multinomial propensity model of $T$ on $X$. The treatment nuisance function for each dummy is:
+
+$$
+\hat{m}_a(X) = \widehat{P}(T = a \mid X)
+$$
+
+Residualize each dummy:
+
+$$
+\tilde{T}^{(a)} = T^{(a)} - \hat{m}_a(X)
+$$
+
+Regress $\tilde{Y}$ on the residualized dummies. The coefficient $\theta_a$ is the ATE of treatment $a$ versus control.
 
 </Callout>
 

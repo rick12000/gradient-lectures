@@ -1,0 +1,180 @@
+---
+title: HTE Calibration and Evaluation
+sidebar:
+  order: 5
+---
+
+import Callout from '@components/Callout.astro';
+
+## The Missing Label Problem
+
+When evaluating a standard machine learning model, we compare its predictions against the true labels in a held-out test set.
+
+<Callout type="note" title="Missing Information">
+
+When evaluating a Heterogeneous Treatment Effect (HTE) model, the "true label" for patient $i$ is their individual treatment effect: $Y_i(1) - Y_i(0)$. Because we can never observe both potential outcomes for the same patient, the true label is permanently missing. We cannot simply calculate a Mean Squared Error (MSE) between our predicted CATE $\hat{\tau}(X_i)$ and the truth.
+
+</Callout>
+
+Instead, we must evaluate two independent properties of our predictions:
+1. **Calibration**: Are the predicted *magnitudes* accurate? (If the model predicts a +5 effect, is the true average effect of that group actually +5?)
+2. **Discrimination**: Does the predicted *ranking* correctly separate high-benefit from low-benefit patients?
+
+---
+
+## Step 1: The Stand-In (Proxy Scores)
+
+To evaluate our predictions without the true labels, we need a statistical stand-in. We construct a **proxy score**, $\Gamma_i$, which acts as an unbiased estimate of the true treatment effect for each individual in our held-out test set.
+
+The standard choice is the [doubly robust AIPW score](/tracks/causal-inference/inverse-probability-weighting/#doubly-robust-estimation-aiptw). For a patient with covariates $X_i$, treatment assignment $A_i \in \{0, 1\}$, and observed outcome $Y_i$:
+
+$$
+\Gamma_i = \left( \hat{\mu}(X_i, 1) - \hat{\mu}(X_i, 0) \right) + \frac{A_i - \hat{e}(X_i)}{\hat{e}(X_i)(1 - \hat{e}(X_i))} \big(Y_i - \hat{\mu}(X_i, A_i)\big)
+$$
+
+This formula combines two nuisance models:
+- $\hat{\mu}(X_i, A_i)$: An outcome model predicting the expected outcome.
+- $\hat{e}(X_i)$: A propensity score model predicting the probability of treatment.
+
+The first term is the direct prediction of the treatment effect. The second term is an inverse-probability-weighted residual that acts as a correction. Because it is doubly robust, $\Gamma_i$ remains an unbiased estimate of the true CATE even if one of the two nuisance models is misspecified.
+
+<Callout type="warning" title="Training Practicalities">
+
+Split the original data into a **training set** and a separate **holdout set**. Train the HTE model on the training set and evaluate its predictions $\hat{\tau}(X_i)$ on the holdout set.
+
+The nuisance models $\hat{\mu}$ and $\hat{e}$ are fitted within the holdout set using **$K$-fold cross-fitting**. For each fold, fit the nuisance models on the other $K-1$ folds and compute $\Gamma_i$ on the held-out fold. Repeat across all folds until every holdout patient has an out-of-fold proxy score.
+
+This prevents the nuisance models from predicting observations they were trained on, which would otherwise bias the proxy scores through overfitting.
+
+</Callout>
+
+Once we have computed $\Gamma_i$ for every patient, we treat it as their "observed" treatment effect for all subsequent evaluation metrics.
+
+---
+
+## Step 2: Calibration (Magnitude)
+
+### The Calibration Curve
+
+The most intuitive way to check if predicted magnitudes match reality is visually.
+1. Sort patients by their predicted effect $\hat{\tau}(X_i)$.
+2. Group them into bins (e.g., deciles).
+3. Plot the mean predicted effect (X-axis) against the mean proxy score $\Gamma_i$ (Y-axis) for each bin.
+
+![Calibration curve](../../../../../assets/images/hte-calibration-curve.png)
+
+The 45° diagonal represents perfect calibration. Machine learning models often land on the red curve: they over-estimate heterogeneity, predicting extreme highs and lows that regress toward the mean in reality.
+
+### The Calibration Slope
+
+We can summarize the calibration curve by fitting a simple linear regression of the proxy scores $\Gamma_i$ on the predictions $\hat{\tau}(X_i)$. The slope of this line ($\beta$) tells us how the model behaves:
+
+![Calibration slope](../../../../../assets/images/hte-calibration-slope.png)
+
+- **$\beta = 1$**: Well-calibrated.
+- **$\beta < 1$**: Overfit. The model's predictions are too extreme (inflated heterogeneity).
+- **$\beta > 1$**: Underfit. The model's predictions are too conservative (shrunk heterogeneity).
+
+### Expected Calibration Error (ECETH)
+
+To get a single penalty score for miscalibration, Xu & Yadlowsky (2022) proposed the **Expected Calibration Error for Treatment Heterogeneity (ECETH)**. It measures the mean squared gap between the calibration curve and the ideal 45° line.
+
+Using our proxy scores, the robust estimator for the $\ell_2$-ECETH is:
+
+$$
+\hat{\theta} = \frac{1}{n} \sum_{i=1}^n (\Gamma_i - \hat{\tau}(X_i)) \cdot (\hat{\gamma}^{-i}_i - \hat{\tau}(X_i))
+$$
+
+Here, $\hat{\gamma}^{-i}_i$ is the mean of the proxy scores in patient $i$'s bin, *excluding* patient $i$.
+
+Why exclude patient $i$? If we simply used the standard bin mean, finite-sample noise in the proxy scores would artificially inflate the error metric, making the model look more miscalibrated than it actually is. The leave-one-out correction mathematically de-biases the estimator. A perfectly calibrated model will have $\hat{\theta} \approx 0$.
+
+---
+
+## Step 3: Discrimination (Ranking)
+
+A model might systematically overestimate all treatment effects (poor calibration) but still rank patients perfectly from highest to lowest benefit. In clinical settings where resources are limited, this ranking (discrimination) is often the most valuable output.
+
+### The TOC Curve
+
+The **Targeting Operator Characteristic (TOC)** curve measures how much the top-ranked patients outperform the general population.
+
+1. Sort patients from highest to lowest predicted benefit $\hat{\tau}(X_i)$.
+2. For any fraction $u$ (e.g., the top 20%), calculate the mean proxy score $\Gamma_i$ of that group.
+3. Subtract the overall population's mean proxy score.
+
+![TOC curve](../../../../../assets/images/hte-toc-curve.png)
+
+If you treat everyone ($u=1$), the TOC is 0. If your model is just guessing randomly, the curve will be flat at 0. A good model concentrates the true responders at the top, creating a steep initial curve.
+
+### RATE: Summarizing the TOC Curve
+
+The **Rank-Weighted Average Treatment Effect (RATE)** summarizes the TOC curve into a single score by calculating a weighted area under it (Yadlowsky et al., 2023):
+
+$$
+\text{RATE} = \int_0^1 \alpha(u) \cdot \text{TOC}(u) \, du
+$$
+
+We apply a weight function $\alpha(u)$ to decide which part of the ranking we care about most:
+
+- **AUTOC** ($\alpha(u) = 1$): This applies logarithmic weighting to the individual ranks, heavily emphasizing the very top of the list. Use this when you believe **only a rare subset of patients actually respond to treatment**.
+- **Qini** ($\alpha(u) = u$): This applies linear weighting, distributing attention more evenly across the entire ranking. Use this when you believe **treatment effects vary smoothly across the whole population**.
+
+![AUTOC vs Qini](../../../../../assets/images/hte-autoc-vs-qini.png)
+
+---
+
+## Hypothesis Testing for HTE Models
+
+Beyond just evaluating a model, these metrics allow us to formally prove whether treatment effect heterogeneity actually exists, and whether our model is reliable enough to deploy. Both the RATE and ECETH estimators satisfy a Central Limit Theorem, allowing us to compute standard errors and p-values via bootstrapping.
+
+### Testing for Exploitable Heterogeneity (RATE)
+
+We test the null hypothesis $H_0: \text{RATE} \le 0$ against the alternative $H_1: \text{RATE} > 0$. Following Yadlowsky et al. (2023), we use the standard nonparametric bootstrap:
+
+1. Repeatedly draw bootstrap samples (*with* replacement) from the holdout set.
+2. For each bootstrap sample $b$, re-estimate the outcome model $\hat{\mu}$ and propensity model $\hat{e}$, recompute the corresponding proxy scores $\Gamma_i$, and compute the bootstrap RATE estimate $\widehat{\text{RATE}}_b$.
+3. First compute the sample average of the $B$ bootstrap RATE estimates:
+
+   $$
+   \overline{\text{RATE}}
+   =
+   \frac{1}{B}
+   \sum_{b=1}^{B}
+   \widehat{\text{RATE}}_b
+   $$
+
+   Then compute the bootstrap standard error $\widehat{\operatorname{SE}}(\widehat{\text{RATE}})$ as the sample standard deviation of the $B$ bootstrap RATE estimates:
+
+   $$
+   \widehat{\operatorname{SE}}(\widehat{\text{RATE}})
+   =
+   \sqrt{
+   \frac{1}{B-1}
+   \sum_{b=1}^{B}
+   \left(
+   \widehat{\text{RATE}}_b-\overline{\text{RATE}}
+   \right)^2
+   }
+   $$
+
+4. Let $\widehat{\text{RATE}}$ denote the RATE estimate computed once on the original, non-bootstrap holdout set. Compute the Z-statistic
+
+   $$
+   Z =
+   \frac{\widehat{\text{RATE}}}
+   {\widehat{\operatorname{SE}}(\widehat{\text{RATE}})}
+   $$
+
+   and compare it to a standard normal distribution to obtain the one-sided p-value $p = 1-\Phi(Z)$.
+5. If $p < 0.05$, we reject the null and conclude that the model successfully identifies patients who benefit more than average.
+
+Alternatively, rather than using a standard normal distribution lookup, confidence intervals of the desired width can be computed directly from the empirical distribution of the raw bootstrapped RATE statistics $\widehat{\text{RATE}}_1, \ldots, \widehat{\text{RATE}}_B$.
+
+### Testing for Acceptable Calibration (ECETH)
+
+For calibration, perfect ($\text{ECETH} = 0$) is impossible in practice. Instead, we define an acceptable tolerance $\epsilon > 0$ and test whether the model's miscalibration is unacceptably high.
+
+We test the null hypothesis $H_0: \text{ECETH} \ge \epsilon$ against the alternative $H_1: \text{ECETH} < \epsilon$. Following Xu & Yadlowsky (2022). Distributional parameters are obtained via bootstrapping as above.
+
+---

@@ -1,0 +1,380 @@
+---
+title: Omitted Variable Bias
+sidebar:
+  order: 1
+---
+
+import Callout from '@components/Callout.astro';
+
+Other notes explained that conditioning on $X$ should control for confounding right? Wrong.
+
+When you condition on $X$, you're conditioning for what you can observe or what's in your data pipeline. In real life there are countless unobserved covariates that may affect both treatment and outcome and remain unconditioned. This note explains how to account for the potential impact of these omitted variables on your ATE estimates.
+
+## 1. OVB
+
+Take this simple causal diagram:
+
+```mermaid
+flowchart LR
+    X[X] --> A[A]
+    X --> Y[Y]
+    U[U] --> A
+    U --> Y
+    A --> Y
+```
+
+Let's say $X$ is observed and can be adjusted for. Say $U$ is an unmeasured confounder. Because it affects both treatment and outcome, $U$ opens a backdoor $A \leftarrow U \rightarrow Y$ we can't close with [path blocking](/tracks/causal-inference/dag/).
+
+## 2. Linear Sensitivity
+
+Use this when the estimated ATE is the coefficient on $A$ in a linear outcome model. Fit the **short model**, which uses only the observed variables:
+
+$$
+Y = \tau_s A + b_0 + b^\top X + u_s
+$$
+
+Here $\hat\tau_s$ is the estimated coefficient on $A$, and $u_s$ is the short-model residual. Residualize the outcome on that fit:
+
+$$
+\tilde Y_i = Y_i - \bigl(\hat\tau_s A_i + \hat b_0 + \hat b^\top X_i\bigr)
+$$
+
+Regress $A$ on $X$ and residualize treatment:
+
+$$
+\tilde A_i = A_i - \bigl(\hat a_0 + \hat a^\top X_i\bigr)
+$$
+
+The observed-data scale is:
+
+$$
+\hat S^2 = \frac{\frac1n\sum_{i=1}^n \tilde Y_i^2}{\frac1n\sum_{i=1}^n \tilde A_i^2}
+$$
+
+The omitted confounder $U$ enters through two **partial $R^2$** values in $(0,1)$. The treatment-side value $r_A = \eta^2_{A\sim U\mid X}$ is the fraction of leftover treatment variation, after $X$, that $U$ would explain. The outcome-side value $r_Y = \eta^2_{Y\sim U\mid A,X}$ is the fraction of leftover outcome variation, after $A$ and $X$, that $U$ would explain. Neither is identified from the data. They are sensitivity inputs you choose.
+
+For each pair $(r_A, r_Y)$, the maximum bias is:
+
+$$
+\hat B(r_A, r_Y) = \hat S \sqrt{r_Y \frac{r_A}{1-r_A}}
+$$
+
+The implied range for the true ATE is:
+
+$$
+\hat\tau_s - \hat B(r_A, r_Y) \le \tau \le \hat\tau_s + \hat B(r_A, r_Y)
+$$
+
+The **robustness value** $RV$ is the weakest omitted confounder that could still wipe the estimate out, if it is equally strong on both sides. Set $r_A = r_Y = RV$ and ask when the bias equals the estimate:
+
+$$
+|\hat\tau_s| = \hat S \frac{RV}{\sqrt{1-RV}}
+$$
+
+Solving for $RV$ gives:
+
+$$
+RV = \frac12 \Bigl(\sqrt{f^4 + 4f^2} - f^2\Bigr)
+$$
+
+Where $f = |\hat\tau_s| / \hat S$. A small $RV$ means a weak $U$ could erase $\hat\tau_s$. A large $RV$ means $U$ would have to explain a large share of leftover variation on both the treatment side and the outcome side.
+
+You cannot see $(r_A, r_Y)$. Scan a grid of hypothetical values, for example:
+
+$$
+r_A, r_Y \in \{0, 0.05, 0.10, \ldots, 0.50\}
+$$
+
+At each pair, compute $\hat\tau_s - \hat B(r_A, r_Y)$ (or the full interval) and read off how the adjusted ATE moves as omitted confounding grows.
+
+![Contour plot of adjusted ATE over the linear sensitivity grid](../../../../../assets/images/ovb-linear-sensitivity-contour.png)
+
+The horizontal axis is $r_A$ and the vertical axis is $r_Y$. Each contour is the adjusted ATE $\hat\tau_s - \hat B$ at that pair. The dashed diagonal is equal strength $r_A = r_Y$. The red zero contour, and the marked $RV$, is where that equal-strength confounder first pushes the estimate to zero.
+
+A more interpretable grid benchmarks against an observed covariate $Z$. Fit $A$ on $X$, then $A$ on $X,Z$, and set:
+
+$$
+r_A(Z) = 1 - \frac{RSS_{A\mid X,Z}}{RSS_{A\mid X}}
+$$
+
+Fit $Y$ on $A,X$, then $Y$ on $A,X,Z$, and set:
+
+$$
+r_Y(Z) = 1 - \frac{RSS_{Y\mid A,X,Z}}{RSS_{Y\mid A,X}}
+$$
+
+The grid is then fractions or multiples of $Z$'s strength:
+
+$$
+(r_A, r_Y) = \bigl(c_A\, r_A(Z),\; c_Y\, r_Y(Z)\bigr), \qquad c_A, c_Y \in \{0, 0.5, 1, 2\}
+$$
+
+<Callout type="example" title="Worked Example: Benchmarking Against Age" collapsible defaultOpen={false}>
+
+Suppose the short estimate is $\hat\tau_s = 2.0$ with $\hat S = 2.5$. Using Age as $Z$, the residual sums of squares give $r_A(\text{Age}) = 0.08$ and $r_Y(\text{Age}) = 0.12$. An omitted confounder as strong as Age on both sides produces bias:
+
+$$
+\hat B(0.08, 0.12) = 2.5 \sqrt{0.12 \cdot \frac{0.08}{0.92}} \approx 0.26
+$$
+
+The adjusted ATE is about $1.74$. A confounder twice as strong as Age uses $(r_A, r_Y) = (0.16, 0.24)$:
+
+$$
+\hat B(0.16, 0.24) = 2.5 \sqrt{0.24 \cdot \frac{0.16}{0.84}} \approx 0.54
+$$
+
+The adjusted ATE is about $1.46$. Both stay well above zero. The robustness value for these $\hat\tau_s$ and $\hat S$ is $RV \approx 0.54$, so $U$ would have to be several times stronger than Age, equally on both sides, to erase the result.
+
+</Callout>
+
+<Callout type="note" title="Derivation: Linear Bias Bound" collapsible defaultOpen={false}>
+
+The unobservable long model is:
+
+$$
+Y = \tau A + \beta_0 + \beta^\top X + \gamma U + \varepsilon
+$$
+
+The coefficient $\tau$ is the true treatment effect, and $\gamma$ is how $U$ moves $Y$ holding $A,X$ fixed. The short model drops $U$:
+
+$$
+Y = \tau_s A + b_0 + b^\top X + u_s
+$$
+
+The difference $\tau_s - \tau$ is omitted-variable bias.
+
+Residualize $A$, $U$, and $Y$ on $X$, writing $\tilde A$, $\tilde U$, and $\tilde Y$. The long model becomes:
+
+$$
+\tilde Y = \tau \tilde A + \gamma \tilde U + \varepsilon
+$$
+
+The short coefficient is the slope of $\tilde Y$ on $\tilde A$:
+
+$$
+\tau_s = \frac{\operatorname{Cov}(\tilde A, \tilde Y)}{\operatorname{Var}(\tilde A)}
+$$
+
+Substitute the residualized long model:
+
+$$
+\tau_s = \frac{\operatorname{Cov}(\tilde A, \tau\tilde A + \gamma\tilde U + \varepsilon)}{\operatorname{Var}(\tilde A)} = \tau + \gamma \frac{\operatorname{Cov}(\tilde A, \tilde U)}{\operatorname{Var}(\tilde A)}
+$$
+
+So the bias is:
+
+$$
+\tau_s - \tau = \gamma \frac{\operatorname{Cov}(\tilde A, \tilde U)}{\operatorname{Var}(\tilde A)}
+$$
+
+The treatment-side partial $R^2$ is:
+
+$$
+r_A = \frac{\operatorname{Cov}(\tilde A, \tilde U)^2}{\operatorname{Var}(\tilde A)\operatorname{Var}(\tilde U)}
+$$
+
+Regress $\tilde U$ on $\tilde A$ and write $U_\perp$ for that residual. Then $\operatorname{Var}(U_\perp) = \operatorname{Var}(\tilde U)(1-r_A)$, and the short outcome residual is $u_s = \gamma U_\perp + \varepsilon$. The outcome-side partial $R^2$ is:
+
+$$
+r_Y = \frac{\gamma^2 \operatorname{Var}(U_\perp)}{\operatorname{Var}(u_s)}
+$$
+
+Solving these two identities for the unknown terms in the bias equation yields:
+
+$$
+(\tau_s - \tau)^2 = \frac{\operatorname{Var}(u_s)}{\operatorname{Var}(\tilde A)} \frac{r_Y r_A}{1-r_A}
+$$
+
+Define $S^2 = \operatorname{Var}(u_s)/\operatorname{Var}(\tilde A)$. Taking the square root gives:
+
+$$
+|\tau_s - \tau| = S \sqrt{r_Y \frac{r_A}{1-r_A}}
+$$
+
+</Callout>
+
+## 3. Nonlinear Sensitivity
+
+Use this when $A$ is binary and the outcome or assignment relationship may be nonlinear. Fit a short outcome model on observed variables only:
+
+$$
+\hat g_s(a,x) \approx \mathbb{E}[Y \mid A=a, X=x]
+$$
+
+Obtain both predictions $\hat g_s(1,X_i)$ and $\hat g_s(0,X_i)$ for every patient. Fit a short propensity:
+
+$$
+\hat e_s(X_i) \approx P(A_i=1 \mid X_i)
+$$
+
+The signed inverse-propensity weight is:
+
+$$
+\hat\omega_i = \frac{A_i}{\hat e_s(X_i)} - \frac{1-A_i}{1-\hat e_s(X_i)}
+$$
+
+The short ATE is the doubly robust mean:
+
+$$
+\hat\tau_s = \frac1n\sum_{i=1}^n \Bigl[\hat g_s(1,X_i) - \hat g_s(0,X_i) + \hat\omega_i \bigl(Y_i - \hat g_s(A_i,X_i)\bigr)\Bigr]
+$$
+
+The outcome residual is $\tilde Y_i = Y_i - \hat g_s(A_i,X_i)$. The observed-data scale is:
+
+$$
+\hat S^2 = \Bigl(\frac1n\sum_{i=1}^n \tilde Y_i^2\Bigr) \Bigl(\frac1n\sum_{i=1}^n \hat\omega_i^2\Bigr)
+$$
+
+The omitted confounder $U$ is again two sensitivity inputs in $(0,1)$. The outcome-side value $C_Y^2 = \eta^2_{Y\sim U\mid A,X}$ is the fraction of residual outcome variation that $U$ would explain. The treatment-side value $q = 1 - \mathbb{E}[\omega_s^2]/\mathbb{E}[\omega^2]$ is the fraction of variation in the correct causal weights that $U$ would supply. For binary $A$, $q$ measures the extra precision $U$ would add when predicting assignment. Neither is observed.
+
+For each pair $(C_Y^2, q)$, the maximum bias is:
+
+$$
+\hat B(C_Y^2, q) = \hat S \sqrt{C_Y^2 \frac{q}{1-q}}
+$$
+
+The implied range is:
+
+$$
+\hat\tau_s - \hat B(C_Y^2, q) \le \tau \le \hat\tau_s + \hat B(C_Y^2, q)
+$$
+
+The robustness value is the same construction as in the linear case. Set $C_Y^2 = q = RV$ and solve $|\hat\tau_s| = \hat S \cdot RV / \sqrt{1-RV}$:
+
+$$
+RV = \frac12 \Bigl(\sqrt{f^4 + 4f^2} - f^2\Bigr)
+$$
+
+Where $f = |\hat\tau_s| / \hat S$.
+
+Scan a hypothetical grid such as:
+
+$$
+C_Y^2, q \in \{0, 0.05, 0.10, \ldots, 0.50\}
+$$
+
+![Contour plot of adjusted ATE over the nonlinear sensitivity grid](../../../../../assets/images/ovb-nonlinear-sensitivity-contour.png)
+
+The horizontal axis is $q$ and the vertical axis is $C_Y^2$. Contours are again the adjusted ATE. The dashed diagonal is equal strength, and the red zero contour is the robustness value.
+
+To benchmark against an observed $Z$, refit the outcome model with $A,X,Z$ and write $\tilde Y_{i,Z}$ for its residual:
+
+$$
+C_Y^2(Z) = 1 - \frac{\sum_i \tilde Y_{i,Z}^2}{\sum_i \tilde Y_i^2}
+$$
+
+Refit the propensity on $X,Z$, form new weights $\hat\omega_{i,Z}$, and set:
+
+$$
+q(Z) = 1 - \frac{\sum_i \hat\omega_i^2}{\sum_i \hat\omega_{i,Z}^2}
+$$
+
+The grid is fractions or multiples of $Z$:
+
+$$
+(C_Y^2, q) = \bigl(c_Y\, C_Y^2(Z),\; c_q\, q(Z)\bigr), \qquad c_Y, c_q \in \{0, 0.5, 1, 2\}
+$$
+
+<Callout type="example" title="Worked Example: Benchmarking Against Age" collapsible defaultOpen={false}>
+
+Suppose $\hat\tau_s = 2.0$ and $\hat S = 2.5$, as before. Adding Age to the outcome model cuts residual sum of squares enough that $C_Y^2(\text{Age}) = 0.12$. Adding Age to the propensity model gives $q(\text{Age}) = 0.08$. An omitted confounder as strong as Age produces:
+
+$$
+\hat B(0.12, 0.08) = 2.5 \sqrt{0.12 \cdot \frac{0.08}{0.92}} \approx 0.26
+$$
+
+Twice Age uses $(C_Y^2, q) = (0.24, 0.16)$ and $\hat B \approx 0.54$. Both adjusted estimates stay positive. The robustness value is again $RV \approx 0.54$.
+
+</Callout>
+
+<Callout type="note" title="Derivation: Nonlinear Bias Bound" collapsible defaultOpen={false}>
+
+Let $A$ be binary. The long outcome model is $g(a,X,U) = \mathbb{E}[Y \mid A=a, X, U]$, and the true ATE is $\tau = \mathbb{E}[g(1,X,U) - g(0,X,U)]$. The short model is $g_s(a,X) = \mathbb{E}[Y \mid A=a, X]$, with short ATE $\tau_s = \mathbb{E}[g_s(1,X) - g_s(0,X)]$.
+
+The true propensity is $e(X,U) = P(A=1 \mid X,U)$. The signed inverse-propensity weight is:
+
+$$
+\omega(A,X,U) = \frac{A}{e(X,U)} - \frac{1-A}{1-e(X,U)}
+$$
+
+Conditional on $X,U$, the weighted long outcome recovers the two potential means:
+
+$$
+\mathbb{E}[g(A,X,U)\,\omega(A,X,U) \mid X,U] = g(1,X,U) - g(0,X,U)
+$$
+
+Averaging gives $\tau = \mathbb{E}[g(A,X,U)\,\omega(A,X,U)]$. The short weight $\omega_s$ uses $e_s(X) = P(A=1 \mid X)$ in place of $e(X,U)$.
+
+The omitted confounder changes the outcome model by $g - g_s$ and the weights by $\omega - \omega_s$. The ATE gap is:
+
+$$
+\tau - \tau_s = \mathbb{E}[(g-g_s)(\omega-\omega_s)]
+$$
+
+The Cauchy Schwarz inequality bounds the absolute product:
+
+$$
+|\tau - \tau_s| \le \sqrt{\mathbb{E}[(g-g_s)^2]\,\mathbb{E}[(\omega-\omega_s)^2]}
+$$
+
+Define the outcome-side parameter:
+
+$$
+C_Y^2 = \frac{\mathbb{E}[(g-g_s)^2]}{\mathbb{E}[(Y-g_s)^2]}
+$$
+
+Define the treatment-side parameter:
+
+$$
+q = 1 - \frac{\mathbb{E}[\omega_s^2]}{\mathbb{E}[\omega^2]}
+$$
+
+These imply $\mathbb{E}[(g-g_s)^2] = C_Y^2\,\mathbb{E}[(Y-g_s)^2]$ and $\mathbb{E}[(\omega-\omega_s)^2] = \frac{q}{1-q}\mathbb{E}[\omega_s^2]$. Substitute both into the bound:
+
+$$
+|\tau - \tau_s| \le \sqrt{\mathbb{E}[(Y-g_s)^2]\,\mathbb{E}[\omega_s^2]\, C_Y^2 \frac{q}{1-q}}
+$$
+
+With $S^2 = \mathbb{E}[(Y-g_s)^2]\,\mathbb{E}[\omega_s^2]$, the bound is:
+
+$$
+|\tau - \tau_s| \le S \sqrt{C_Y^2 \frac{q}{1-q}}
+$$
+
+</Callout>
+
+## 4. Applications By Architecture
+
+### Inverse Probability Weighting
+
+[Inverse Probability Weighting](/tracks/causal-inference/inverse-probability-weighting/) estimates the ATE with weights $w_i = A_i/e(X_i) + (1-A_i)/(1-e(X_i))$. That estimator is the short ATE $\hat\tau_s$ of Nonlinear Sensitivity. The corresponding signed weight is:
+
+$$
+\hat\omega_i = \frac{A_i}{e(X_i)} - \frac{1-A_i}{1-e(X_i)}
+$$
+
+If $U$ is omitted, $e(X)$ is not the true propensity. Scan the $(C_Y^2, q)$ grid from Nonlinear Sensitivity. $q$ is the share of weight variation $U$ would add. $C_Y^2$ is leftover outcome variation $U$ would explain. The bias $\hat B(C_Y^2, q)$ and $RV$ are unchanged.
+
+### The Robust AIPTW Estimator
+
+[AIPTW](/tracks/causal-inference/inverse-probability-weighting/#doubly-robust-estimation-aiptw) is already the short doubly robust ATE. Identify $\hat m_1(X)$ and $\hat m_0(X)$ with $\hat g_s(1,X)$ and $\hat g_s(0,X)$, and $e(X)$ with $\hat e_s(X)$. Then:
+
+$$
+\hat\tau_s = \widehat{\text{ATE}}^{\text{DR}}
+$$
+
+$$
+\tilde Y_i = Y_i - \hat m_{A_i}(X_i)
+$$
+
+Form $\hat\omega_i$ from $e(X)$ as above, then $\hat S^2$ from $\tilde Y$ and $\hat\omega$ as in Nonlinear Sensitivity. Double robustness protects against a wrong $e(X)$ or a wrong $m_a(X)$. It does not protect against $U$. Apply the same $(C_Y^2, q)$ grid and $RV$.
+
+### Double Machine Learning
+
+[Double Machine Learning](/tracks/causal-inference/double-machine-learning/) residualizes $\tilde Y = Y - \hat Y$ and $\tilde T = T - \hat T$, then OLS of $\tilde Y$ on $\tilde T$ with coefficient $\hat\theta$. That second-stage OLS is the linear short model. Set:
+
+$$
+\hat\tau_s = \hat\theta, \qquad \tilde A_i = \tilde T_i
+$$
+
+and take $\tilde Y_i$ as the second-stage residual $\tilde Y_i - \hat\theta \tilde T_i$. Then $\hat S$, $(r_A, r_Y)$, $\hat B$, and $RV$ are exactly as in Linear Sensitivity. Cross-fitting only makes the residuals honest before you form $\hat B$.

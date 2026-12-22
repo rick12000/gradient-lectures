@@ -1,0 +1,109 @@
+---
+title: Policy Trees
+sidebar:
+  order: 3
+---
+
+import Callout from '@components/Callout.astro';
+
+[Virtual Twins](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/virtual-twins/) and [Model-Based Recursive Partitioning](/tracks/causal-inference/heterogeneous-treatment-effects/subgroup-analysis/model-based-recursive-partitioning/) discover subgroups indirectly by searching for treatment-effect heterogeneity or parameter instability. **Policy trees instead directly optimize which patients should be selected for treatment according to estimated treatment benefit.**
+
+## Objective
+
+A **policy** $\pi(X)\in\{0,1\}$ maps covariates to a treat ($1$) or do not treat ($0$) decision for a given patient with profile $X$. Its **value**, relative to treating nobody, is:
+
+$$
+\hat V(\pi)=\frac1n\sum_{i=1}^n \pi(X_i)\hat\tau_i
+$$
+
+Here $\hat\tau_i=\hat\tau(X_i)$ is the estimated treatment effect for patient $i$. A policy tree is the decision tree of maximum depth $D$ that maximizes this value:
+
+$$
+\hat\pi=\arg\max_{\pi\in\Pi_D}\hat V(\pi)
+$$
+
+$D$ is an arbitrarily prespecified depth. As soon as it is reached, the tree stops growing (this controls complexity of the final generated subgroup rules).
+
+## Tree Fitting
+
+Splits are on covariates $X$. Unlike a greedy CART split, a candidate cut is scored by the best complete tree that can still be grown beneath it (up to depth $D$), not by its immediate splitting gain. If a node $S$ has $d$ splits left, a candidate feature $j$ and cutoff $c$ produce children $S_L$ and $S_R$, and the node value is:
+
+$$
+V_d(S)=\max_{j,c}\bigl\{V_{d-1}(S_L)+V_{d-1}(S_R)\bigr\}
+$$
+
+When $d=0$, the node is a leaf $\ell$. The contribution of that leaf is the sum of estimated treatment effects of the patients in said leaf, and the leaf policy is:
+
+$$
+\pi_\ell=\mathbb{1}\Bigl[\sum_{i\in\ell}\hat\tau_i>0\Bigr]
+$$
+
+Treat if the tally is positive, otherwise do not treat. The fitted tree's value is the sum of these leaf tallies. That sum is the **global objective**: the total estimated treatment effect collected across all terminal nodes. The tree fitting will select the tree with the highest global sum across leaves (highest total treatment benefit). You can use approximative methods to solve this, or brute search every possible combination of split feature and split value across splits up to depth $D$ (if tree is small).
+
+<Callout type="note" title="Regret" collapsible defaultOpen={false}>
+
+Let $\pi_D^*=\arg\max_{\pi\in\Pi_D}V(\pi)$ be the best tree of depth $D$. **Regret** is the value lost by the estimated policy relative to that oracle:
+
+$$
+R(\hat\pi)=V(\pi_D^*)-V(\hat\pi)
+$$
+
+The comparator is the optimal policy inside the same class $\Pi_D$, not every conceivable treatment rule. For policy trees the regret shrinks at:
+
+$$
+R(\hat\pi)=O\Biggl(\sqrt{\frac{\operatorname{VC}(\Pi_D)}{n}}\Biggr)
+$$
+
+with $\operatorname{VC}(\Pi_D)=O(2^D\log p)$, hence:
+
+$$
+R(\hat\pi)=O\Biggl(\sqrt{\frac{2^D\log p}{n}}\Biggr)
+$$
+
+Larger $D$ raises the oracle's value and raises statistical complexity through $2^D$.
+
+</Callout>
+
+## CAPITAL
+
+Standard policy trees maximize total estimated benefit. **CAPITAL** finds the largest tree-defined subgroup whose mean estimated treatment effect is at least a clinical threshold $\delta$ (balance of maximizing treatment effect and achieving a large final treated population).
+
+Let $D(X)\in\{0,1\}$ mark inclusion in the treatment subgroup $\hat A=\{i:D(X_i)=1\}$. Maximize coverage:
+
+$$
+\max_{D\in\Pi_D}\sum_{i=1}^n D(X_i)
+$$
+
+subject to:
+
+$$
+\frac{\sum_{i\in\hat A}\hat\tau_i}{|\hat A|}\ge\delta
+$$
+
+Patients with $\hat\tau_i>\delta$ help the constraint. Patients below $\delta$ cost it, but can still enter if others compensate, which is how the selected set can grow.
+
+<Callout type="note" title="Derivation: Excess Benefit" collapsible defaultOpen={false}>
+
+Multiply the mean constraint by $|\hat A|$:
+
+$$
+\sum_{i\in\hat A}\hat\tau_i\ge|\hat A|\,\delta
+$$
+
+Rearrange:
+
+$$
+\sum_{i\in\hat A}(\hat\tau_i-\delta)\ge 0
+$$
+
+The **excess benefit** $\hat r_i=\hat\tau_i-\delta$ converts the average-effect constraint into a sum that the previously outlined global policy-tree search can optimize:
+
+$$
+\sum_{i\in\hat A}\hat r_i\ge 0
+$$
+
+</Callout>
+
+The average constraint can still admit patients with $\hat\tau_i<0$ if sufficiently positive patients offset them. An optional penalty $\lambda\,\mathbb{1}[\hat\tau_i<0]\,\hat\tau_i$ with $\lambda\ge 0$ lowers the reward for selecting those patients (avoids groups in which average treatment effect is good, but a small number of patients receive very bad outcomes). $\lambda=0$ is the unpenalized coverage problem. Larger $\lambda$ shrinks the subgroup and excludes more individually negative effects.
+
+The tree is fit with the same global search as a standard policy tree. Only the objective changes.

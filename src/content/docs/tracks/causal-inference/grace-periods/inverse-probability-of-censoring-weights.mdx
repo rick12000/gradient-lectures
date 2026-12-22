@@ -1,0 +1,271 @@
+---
+title: Inverse Probability of Censoring Weights
+sidebar:
+  order: 3
+---
+
+import Callout from '@components/Callout.astro';
+
+Censoring in [Clone-Censor](/tracks/causal-inference/grace-periods/clone-censor/) drops clones whose care breaks their assigned rule, leaving a biased sample whenever sicker patients receive treatment earlier. Inverse Probability of Censoring Weights (IPCW) recovers an unbiased Average Treatment Effect (ATE) by upweighting each remaining clone proportionally to the inverse probability of remaining uncensored.
+
+## Plan
+
+We want to estimate each clone's probability of remaining uncensored at every time slice within the grace period. We do this via a traditional binary classifier taking in confounders $X$ at that slice and predicting a binary censored label:
+
+![Plan for estimating per-timestamp censoring probabilities from confounders](../../../../../assets/images/grace-period-ipcw-plan.svg)
+
+*Vector diagram: `Attachments/grace-period-ipcw-plan.svg`*
+
+We take $X$ to include a patient's age and their potassium blood result.
+
+<Callout type="note">
+
+As we slide the prediction timestamp forward, $X$ confounders may update (age is static at this short interval, but a new potassium blood test may have posted since the last timestamp).
+
+</Callout>
+
+## Time Discretization
+
+Refitting a classifier at infinitely many time steps between 0 and 60 minutes is impossible, so we split the wider follow-up interval into equal-width discrete bins $k = 1, \dots, K$:
+
+![Equal-width time bins across the follow-up interval](../../../../../assets/images/grace-period-time-discretization.svg)
+
+*Vector diagram: `Attachments/grace-period-time-discretization.svg`*
+
+The diagram above assumes a 180-minute follow-up period, within which we tally patient outcomes for ATE estimation. The grace period stays at 60 minutes, and we denote its last bin as $m$, so the above 10-minute bins give $m = 6$.
+
+<Callout type="example" title="Discretized censoring notation" collapsible defaultOpen={false}>
+
+Subscript $i$ indexes patients and $k$ indexes bins. Keeping the assignment label $g$ of [Clone-Censor](/tracks/causal-inference/grace-periods/clone-censor/) and letting $\mathbb{1}(\cdot)$ return $1$ when its condition holds:
+
+- $A_{i,k} \in \{0, 1\}$: patient $i$ starts treatment during bin $k$, with history $\bar{A}_{i,k} = (A_{i,1}, \dots, A_{i,k})$.
+- $Y_{i,k} \in \{0, 1\}$: patient $i$ dies during bin $k$, absorbing once $Y_{i,k} = 1$.
+- $C_{i,k}^g \in \{0, 1\}$: patient $i$'s clone under assignment $g$ is censored during bin $k$, with history $\bar{C}_{i,k}^g = (C_{i,1}^g, \dots, C_{i,k}^g)$.
+- $X_{i,k}$: confounders measured before bin $k$ starts, with history $\bar{X}_{i,k} = (X_{i,1}, \dots, X_{i,k})$.
+
+The two censoring rules read:
+
+$$
+C_{i,k}^0 = \begin{cases} \mathbb{1}(\bar{A}_{i,k} \neq 0) & k \le m \\ 0 & k > m \end{cases}
+\qquad
+C_{i,k}^1 = \begin{cases} 0 & k < m \\ \mathbb{1}(\bar{A}_{i,m} = 0) & k = m \\ 0 & k > m \end{cases}
+$$
+
+</Callout>
+
+## Fitting the Classifier
+
+The previous sections predicted censoring status at individual timestamps from the confounders measured up to that point. This is the right logic, but the final implementation pools those per-timestamp datasets into one large panel dataset.
+
+This adds the discretized interval as an explicit column. It also simplifies the censoring prediction, which the worked example below unpacks.
+
+<Callout type="example" title="Toy Training Cohort">
+
+Consider four patients eligible for insulin due to hyperkalemia inside a 60-minute grace period split into six 10-minute bins, each representing a distinct outcome pattern:
+
+- Patient A receives insulin before the deadline (minute 25, bin 3).
+- Patient B never receives insulin inside the window.
+- Patient C dies untreated inside the window (minute 25, bin 3).
+- Patient D receives insulin in the final bin (minute 55, bin 6).
+
+</Callout>
+
+We now build one dataset containing all $g = 0$ clones and one dataset containing all $g = 1$ clones. Each row of each dataset holds information on one clone in one bin, conditional on that clone still being alive and uncensored in that bin.
+
+<Callout type="example" title="The $g = 0$ Dataset" collapsible defaultOpen={false}>
+
+| ID | $g$ | Bin | Age | Potassium | Censored |
+|---|---|---|---|---|---|
+| A | 0 | 1 | 65 | 6.2 | 0 |
+| A | 0 | 2 | 65 | 6.2 | 0 |
+| A | 0 | 3 | 65 | 6.7 | 1 |
+| B | 0 | 1 | 72 | 6.1 | 0 |
+| B | 0 | 2 | 72 | 6.1 | 0 |
+| B | 0 | 3 | 72 | 5.9 | 0 |
+| B | 0 | 4 | 72 | 5.9 | 0 |
+| B | 0 | 5 | 72 | 5.8 | 0 |
+| B | 0 | 6 | 72 | 5.8 | 0 |
+| C | 0 | 1 | 81 | 6.5 | 0 |
+| C | 0 | 2 | 81 | 6.5 | 0 |
+| C | 0 | 3 | 81 | 6.5 | 0 |
+| D | 0 | 1 | 58 | 6.8 | 0 |
+| D | 0 | 2 | 58 | 6.8 | 0 |
+| D | 0 | 3 | 58 | 6.9 | 0 |
+| D | 0 | 4 | 58 | 6.9 | 0 |
+| D | 0 | 5 | 58 | 7.0 | 0 |
+| D | 0 | 6 | 58 | 7.0 | 1 |
+
+Any insulin start for a given clone inside the assignment window censors that clone's $g = 0$ rows.
+
+</Callout>
+
+<Callout type="example" title="The $g = 1$ Dataset" collapsible defaultOpen={false}>
+
+| ID | $g$ | Bin | Age | Potassium | Censored |
+|---|---|---|---|---|---|
+| B | 1 | 6 | 72 | 5.8 | 1 |
+| D | 1 | 6 | 58 | 7.0 | 0 |
+
+For $g = 1$ clones, censoring is impossible prior to the last bin in the grace period (bin 6). Patients A and C left before bin 6, so the dataset only includes bin 6 rows, which prevents any subsequent classifier from learning impossible relationships.
+
+</Callout>
+
+Pool all $g = 0$ rows into one logistic regression predicting the probability of censoring, $q_{i,k}^0$:
+
+$$
+q_{i,k}^0 = \frac{1}{1 + e^{-(\beta_0 + \beta_1 \text{Bin}_k + \beta_2 \text{Age}_{i,k} + \beta_3 \text{Potassium}_{i,k})}}
+$$
+
+Including $\text{Bin}_k$ lets the baseline chance of censoring vary from bin to bin. Every $g = 1$ row sits in bin $m$, so the bin term is constant there and the model drops it:
+
+$$
+q_{i,m}^1 = \frac{1}{1 + e^{-(\beta_0 + \beta_1 \text{Age}_{i,m} + \beta_2 \text{Potassium}_{i,m})}}
+$$
+
+<Callout type="warning" title="Missingness" collapsible defaultOpen={false}>
+
+Repeated labs like potassium are ordered more often for sicker patients. This can create selection bias that you may have to control for, as some patients may have updated potassium values across successive bins while others may not.
+
+</Callout>
+
+## Building the Censoring Weights
+
+<Callout type="note" title="Cross-Fitting">
+
+In IPCW, the logistic classifier from the previous section is usually cross-fitted. The cross-fitting randomization is carried out at the patient level (not the clone level). Assume that Patients A, B, C, and D from the prior section belonged to the first training fold of the cross-fit. We now take the trained model and use it to make predictions on a test set of Patients E and F.
+
+</Callout>
+
+Once trained, the model's predictions apply to the raw clone-level data, so each clone arm receives its own uncensored probability in each bin.
+
+<Callout type="example" title="Worked Example: Out-of-Fold Predictions for Held-Out Patients E and F" collapsible defaultOpen={false}>
+
+Consider two held-out patients from a separate fold (not A, B, C, or D) evaluated on the clone-and-bin dataset:
+
+- Patient E starts insulin in bin 3 (minute 25).
+- Patient F remains untreated through bin 6.
+
+| ID | $g$ | Bin | Predicted $\hat{q}_{i,k}^g$ | Uncensored $\hat{p}_{i,k}^g = 1 - \hat{q}_{i,k}^g$ | Observed $C_{i,k}^g$ |
+|---|---|---|---|---|---|
+| E | 0 | 1 | $0.10$ | $0.90$ | 0 |
+| E | 0 | 2 | $0.20$ | $0.80$ | 0 |
+| E | 0 | 3 | $0.40$ | $0.60$ | 1 |
+| E | 1 | 1–6 | $0.00$ | $1.00$ | 0 |
+| F | 0 | 1 | $0.05$ | $0.95$ | 0 |
+| F | 0 | 2 | $0.05$ | $0.95$ | 0 |
+| F | 0 | 3 | $0.08$ | $0.92$ | 0 |
+| F | 0 | 4 | $0.08$ | $0.92$ | 0 |
+| F | 0 | 5 | $0.10$ | $0.90$ | 0 |
+| F | 0 | 6 | $0.10$ | $0.90$ | 0 |
+| F | 1 | 1–5 | $0.00$ | $1.00$ | 0 |
+| F | 1 | 6 | $0.65$ | $0.35$ | 1 |
+
+</Callout>
+
+Let $\hat{p}_{i,j}^g = 1 - \hat{q}_{i,j}^g$ be the predicted probability that patient $i$'s clone under assignment $g$ stays uncensored in bin $j$. Because a clone must avoid censoring in every bin up to $k$ to remain in the data, its cumulative weight multiplies the inverse probability at each step:
+
+$$
+W_{i,k}^g = \prod_{j=1}^{k} \frac{1}{\hat{p}_{i,j}^g}
+$$
+
+- For $g = 0$, every bin in the window can censor the clone, so each bin multiplies by $1 / \hat{p}_{i,j}^0$.
+- For $g = 1$, bins before $m$ carry no censoring risk, and the cumulative weight is just $1 / \hat{p}_{i,m}^1$.
+
+<Callout type="note" title="Weights Cap Out at Bin $m$">
+
+Censoring stops at the grace period deadline. For every bin past $m$, $C_{i,k}^g = 0$ in both arms, so $\hat{p}_{i,k}^g = 1$ and each further factor $1 / \hat{p}_{i,k}^g$ equals $1$. Those factors leave $W_{i,k}^g$ unchanged at $W_{i,m}^g$, so any horizon past bin $m$ reuses the same weight.
+
+</Callout>
+
+<Callout type="example" title="Worked Example: Computing Weights for Held-Out Patients E and F" collapsible defaultOpen={false}>
+
+Multiplying $1 / \hat{p}_{i,j}^g$ across bins using the out-of-fold predictions above produces the cumulative weights:
+
+| ID | $g$ | Bin | Calculation | Cumulative weight ($W_{i,k}^g$) |
+|---|---|---|---|---|
+| E | 0 | 1 | $1 / 0.90$ | $1.11$ |
+| E | 0 | 2 | $1 / (0.90 \times 0.80)$ | $1.39$ |
+| E | 0 | 3 | Censored | Dropped |
+| E | 1 | 1–6 | $1 / 1.00$ | $1.00$ |
+| F | 0 | 1 | $1 / 0.95$ | $1.05$ |
+| F | 0 | 2 | $1 / (0.95 \times 0.95)$ | $1.11$ |
+| F | 0 | 3 | $1.108 / 0.92$ | $1.20$ |
+| F | 0 | 4 | $1.204 / 0.92$ | $1.31$ |
+| F | 0 | 5 | $1.309 / 0.90$ | $1.45$ |
+| F | 0 | 6 | $1.455 / 0.90$ | $1.62$ |
+| F | 1 | 1–5 | $1 / 1.00$ | $1.00$ |
+| F | 1 | 6 | Censored | Dropped |
+
+</Callout>
+
+<Callout type="warning" title="Extreme Weights, Positivity, and Stabilization" collapsible defaultOpen={false}>
+
+Multiplying inverse probabilities produces extreme weights whenever clinicians almost always treat (or withhold treatment) in a given state, driving $p_{i,k}^g(\bar{X}_{i,k}) \to 0$. A $0.95$ censoring probability across three consecutive bins yields a weight of $1 / (0.05^3) = 8{,}000$.
+
+Stabilized weights reduce variance without biasing the marginal ATE by placing the marginal uncensored probability in the numerator:
+
+$$
+SW_{i,k}^g = \prod_{j=1}^{k} \frac{P(C_{i,j}^g = 0 \mid \bar{C}_{i,j-1}^g = 0, Y_{i,j-1} = 0)}{\hat{p}_{i,j}^g}
+$$
+
+Diagnose extreme weights using Effective Sample Size $\text{ESS} = (\sum w_i)^2 / \sum w_i^2$ and check weighted covariate balance (see [Propensity Scores](/tracks/causal-inference/propensity-scores/)).
+
+</Callout>
+
+## Average Treatment Effect
+
+We now calculate the Hajek weighted mean for each $g$ treatment using the cumulative censoring weights from the previous section:
+
+$$
+\widehat{R}^g(t) = \frac{\sum_{i=1}^{n} (1 - C_{i,t}^g) W_{i,t}^g D_i(t)}{\sum_{i=1}^{n} (1 - C_{i,t}^g) W_{i,t}^g}
+$$
+
+where:
+
+- $D_i(t)$ equals $1$ when patient $i$ dies at any bin up to $t$.
+- The $(1 - C_{i,t}^g)$ indicator drops clones censored by time $t$ from the average, and the weights restore their share among retained clones.
+
+To obtain the final ATE, evaluate $\widehat{R}^g(t)$ at $g = 0$ and at $g = 1$, then subtract:
+
+$$
+\widehat{\text{ATE}}(t) = \widehat{R}^1(t) - \widehat{R}^0(t)
+$$
+
+## Identification Assumptions
+
+Let $T^g$ be the potential death time under assignment $g$, and let $D^g(t) = \mathbb{1}(T^g \le t)$ indicate death by time $t$ under assignment $g$, with risk $R^g(t) = \mathbb{E}[D^g(t)]$ and $\text{ATE}(t) = R^1(t) - R^0(t)$. IPCW recovers $R^g(t)$ under longitudinal versions of [Fundamental Assumptions](/tracks/causal-inference/fundamental-assumptions/):
+
+1. Consistency: observed outcomes equal $D^g(t)$ for clones following assignment $g$ through time $t$.
+2. Sequential exchangeability: $D_i^g(t) \perp C_{i,k}^g \mid \bar{X}_{i,k}, \bar{C}_{i,k-1}^g = 0, Y_{i,k-1} = 0$.
+3. Positivity: $p_{i,k}^g(\bar{X}_{i,k}) > 0$ for every observable history among alive, adherent clones.
+
+<Callout type="note" title="Derivation: Unbiasedness of IPCW" collapsible defaultOpen={false}>
+
+By consistency, $D_i(t) = D_i^g(t)$ when $\bar{C}_{i,t}^g = 0$. Conditioning on $(\bar{X}_{i,t}, \bar{C}_{i,t-1}^g = 0, Y_{i,t-1} = 0, D_i^g(t))$ isolates the final censoring indicator:
+
+$$
+\mathbb{E}\bigl[\mathbb{1}(\bar{C}_{i,t}^g = 0) W_{i,t}^g D_i^g(t)\bigr] = \mathbb{E}\!\left[\mathbb{1}(\bar{C}_{i,t-1}^g = 0) W_{i,t-1}^g D_i^g(t) \frac{P(C_{i,t}^g = 0 \mid \bar{X}_{i,t}, \bar{C}_{i,t-1}^g = 0, Y_{i,t-1} = 0, D_i^g(t))}{p_{i,t}^g(\bar{X}_{i,t})}\right]
+$$
+
+Sequential exchangeability sets the numerator equal to $p_{i,t}^g(\bar{X}_{i,t})$, canceling the denominator. Repeating backward from $j = t - 1$ to $1$ removes every weight and censoring factor, leaving $\mathbb{E}[D_i^g(t)]$.
+
+</Callout>
+
+## End-to-End Implementation
+
+1. Clone patients into $g = 0$ and $g = 1$ cloned arms ([Clone-Censor](/tracks/causal-inference/grace-periods/clone-censor/)). Split the timeline into $k = 1, \dots, K$ bins.
+2. Build the clone and bin level dataset, mapping confounders $X_{i,k}$ to the target $C_{i,k}^g$. Then fit a pooled logistic regression to predict the target from the confounders.
+3. Predict the censoring probability for each clone in the held-out data.
+4. Estimate the cumulative probability of remaining uncensored by time $t$ and the average treatment effect at $t$.
+
+<Callout type="warning" title="Bootstrapping Warning">
+
+Cloning doubles rows and links each patient's two copies. Treating clones as independent understates ATE variance, so resample original patient IDs with both clones kept together.
+
+</Callout>
+
+## Doubly Robust Extensions
+
+Pure IPCW biases the ATE if the censoring model is misspecified. Doubly robust estimators such as Augmented IPCW, longitudinal TMLE, and sequential [DML](/tracks/causal-inference/double-machine-learning/) pair IPCW with outcome regressions so the estimate stays consistent if either model is correct and supports cross-fitted machine learning.
+
+For a simpler design without cloning or time-varying weights, see [Landmark Analysis](/tracks/causal-inference/grace-periods/landmark-analysis/).

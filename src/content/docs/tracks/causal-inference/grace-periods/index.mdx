@@ -1,0 +1,36 @@
+---
+title: Grace Periods
+sidebar:
+  order: 1
+---
+
+import Callout from '@components/Callout.astro';
+
+In clinical practice, treatment rarely starts at the exact moment a patient becomes eligible because clinicians may be waiting on lab results, managing other patients, or consulting a senior colleague. When estimating the Average Treatment Effect (ATE) from observational data, a grace period accounts for this slack by letting treatment start at any point within a short window after eligibility.
+
+## Why Grace Periods Break Naive Analysis
+
+If you group patients simply by whether they ever received treatment during the window, you create a built-in asymmetry between the two arms. A patient placed in the treated group could not have died before receiving treatment, which places all early deaths in the untreated group and biases the ATE in favor of treatment even when the drug has zero effect.
+
+<Callout type="note" title="Immortal Time Bias">
+
+The stretch between eligibility and receiving the drug is called immortal time because no death inside it can be assigned to the treated group. In causal graph terms, this is a form of [destructive selection](/tracks/causal-inference/sensitivity-analysis/selection-bias/).
+
+</Callout>
+
+<Callout type="example" title="Worked Example: Night-Shift Consult Delay" collapsible defaultOpen={false}>
+
+![Vector diagram of the night-shift consult delay within a 60-minute grace period](../../../../../assets/images/grace-period-immortal-time.svg)
+
+*Vector diagram: `Attachments/grace-period-immortal-time.svg`*
+
+Suppose patients arrive on a hospital ward eligible for a medication that can be given within a 60-minute grace period. That night, a single junior resident is on duty and must obtain a consult from a senior clinician before administering treatment, creating a 30-minute turnaround. Nobody who dies before 30 minutes can ever be treated. Patient A, representing a more severe case who might otherwise have received the drug, dies at 20 minutes and lands in the untreated group. Patient B survives past the 30-minute consult and receives the drug at 40 minutes. Because the untreated group disproportionately absorbs the most severe early deaths while only patients surviving the first 30 minutes can enter the treated group, the naive ATE overstates how well the medication works.
+
+</Callout>
+
+## How to Handle a Grace Period
+
+Avoiding immortal time bias requires aligning eligibility, treatment assignment, and the start of follow-up (time zero) so that early deaths cannot fall selectively into the untreated group. Two standard designs do this:
+
+- [Clone-Censor](/tracks/causal-inference/grace-periods/clone-censor/) keeps time zero at eligibility, copies every patient into both arms, and censors a clone the moment the care it receives no longer matches the treatment assignment it assumes. Paired with [IPCW](/tracks/causal-inference/grace-periods/inverse-probability-of-censoring-weights/), it corrects for sicker patients receiving treatment earlier and estimates the full-cohort ATE from eligibility.
+- [Landmark Analysis](/tracks/causal-inference/grace-periods/landmark-analysis/) shifts time zero forward to a fixed cutoff, drops earlier deaths, and groups survivors strictly by treatment status at that cutoff. It is simpler to run, but it estimates a conditional ATE among survivors rather than the full-cohort ATE.

@@ -1,0 +1,139 @@
+---
+title: Selection Bias
+sidebar:
+  order: 2
+---
+
+import Callout from '@components/Callout.astro';
+
+Selection bias arises when the patients who enter the analysis are a non-random subset of the population you care about. **Non-destructive selection** includes patients by a rule that depends only on observed covariates $X$, so average treatment effects remain valid for that subpopulation. **Destructive selection** includes patients for a reason tied to treatment, outcome, or an unmeasured factor $U$, which can bias even the comparison you run inside that subset.
+
+## 1. Non-Destructive Selection
+
+Most retrospective studies set inclusion criteria for which patients will make it into the analysis. When these inclusion criteria, denoted by indicator $S$, are a function of $X$ and they are not causal of or caused by $A$ or $Y$, we term this non-destructive selection.
+
+In this scenario, [ignorability](/tracks/causal-inference/fundamental-assumptions/) holds within the subset defined by $S$ and average treatment effect estimates are still valid for that subpopulation:
+
+$$
+\mathbb{E}[Y(1)-Y(0) \mid S=1]
+$$
+
+You cannot, however, generalize this treatment effect to the wider population beyond $S$.
+
+<Callout type="note" title="Example: Age Cutoff">
+
+The drug is used at all adult ages. The protocol keeps only patients with age $\ge 65$. Of 10,000 treated adults, 4,000 meet the cutoff. The estimated ATE among those 4,000 is $1.2$. That number is the effect in the elderly phenotype. It is not, by itself, the effect in the full adult population.
+
+</Callout>
+
+If you want to extend your conclusions to a wider population, this becomes a transport problem. Two main ways to transport those conclusions are below.
+
+### Transportability
+
+#### 1. Excluded Covariates Are Observed
+
+When you also observe $X$ for patients with $S=0$, every included regression can be reaveraged under the target covariate distribution $P^*(X)$:
+
+$$
+\tau^* = \mathbb{E}_{P^*}\bigl[\mu_1(X) - \mu_0(X)\bigr]
+$$
+
+Here $\mu_a(x) = \mathbb{E}[Y \mid A=a, X=x, S=1]$ is the outcome mean at $x$ among included patients.
+
+Estimate $\tau^*$ with inverse-odds-of-sampling weights. Fit $\hat P(S=1 \mid X)$ using every patient whose $X$ you see. For included patients the weight is:
+
+$$
+\hat\omega_i = \frac{\hat P(S=0 \mid X_i)}{\hat P(S=1 \mid X_i)}
+$$
+
+The transported ATE is:
+
+$$
+\hat\tau^* = \frac{\sum_{i: S_i=1} \hat\omega_i \bigl(\hat\mu_1(X_i) - \hat\mu_0(X_i)\bigr)}{\sum_{i: S_i=1} \hat\omega_i}
+$$
+
+The regressions $\hat\mu_a$ can come from [IPTW](/tracks/causal-inference/inverse-probability-weighting/) or [DML](/tracks/causal-inference/double-machine-learning/). The causal step that produced them is unchanged. Only the $X$ distribution you average over changes.
+
+#### 2. Excluded Patients Are Unseen
+
+When you only know that a share $\pi$ of the intended population was included, the overall ATE is a mixture of the included ATE $\tau_{S=1}$ and the unidentified excluded ATE $\tau_{S=0}$:
+
+$$
+\tau = \pi\,\tau_{S=1} + (1-\pi)\,\tau_{S=0}
+$$
+
+Two approaches follow.
+
+**Approach 1: an interval from the outcome range.** If $Y \in [y_{\min}, y_{\max}]$, the largest possible treatment effect in the dropped population is $y_{\max}-y_{\min}$ and the smallest is $y_{\min}-y_{\max}$. Substitute those endpoints into the mixture:
+
+$$
+\tau \in \pi\hat\tau_{S=1} + (1-\pi)\,[y_{\min}-y_{\max},\; y_{\max}-y_{\min}]
+$$
+
+This uses no extra assumptions. The interval is often too wide to decide whether the overall effect is positive.
+
+**Approach 2: a tipping-point sensitivity analysis.** Treat $\tau_{S=0}$ as a sensitivity parameter and ask what value would cancel the included estimate. Set the mixture to zero:
+
+$$
+0 = \pi\hat\tau_{S=1} + (1-\pi)\,\tau_{S=0}
+$$
+
+Solve for the dropped population:
+
+$$
+\tau_{S=0}^{\text{tip}} = -\frac{\pi}{1-\pi}\hat\tau_{S=1}
+$$
+
+That tipping point is the ATE the dropped patients would need in order for the overall ATE to be zero. If that number is implausible, the overall conclusion is robust. If it is plausible, the overall conclusion is not.
+
+![Tipping-point plot of the implied overall ATE against the dropped-population ATE](../../../../../assets/images/selection-bias-tipping-point.png)
+
+The horizontal axis is the unknown ATE in the dropped population. The sloped line is the implied overall ATE. It crosses zero at the tipping point.
+
+<Callout type="example" title="Worked Example: Unseen Younger Adults" collapsible defaultOpen={false}>
+
+From the age cutoff, $\hat\tau_{S=1} = 1.2$ and $\pi = 0.4$. Outcome $Y$ is a $0$ to $10$ symptom score.
+
+Approach 1. The dropped ATE lies in $[-10, 10]$, so the overall ATE lies in:
+
+$$
+0.4 \cdot 1.2 + 0.6 \cdot [-10, 10] = [-5.52,\; 6.48]
+$$
+
+The interval covers zero and does not decide the sign.
+
+Approach 2. The tipping point is:
+
+$$
+\tau_{S=0}^{\text{tip}} = -\frac{0.4}{0.6}\cdot 1.2 = -0.8
+$$
+
+The excluded younger adults would need an ATE of $-0.8$, against $+1.2$ in the elderly, before the population effect vanished. Whether $-0.8$ is plausible is a clinical judgment, not a statistical one.
+
+</Callout>
+
+If inclusion depends on an unmeasured $U$ that also affects $Y$ or $A$, the next section applies.
+
+## 2. Destructive Selection
+
+Destructive selection is restriction of the analysis to patients with $S=1$ when $S$ is caused by $A$, by $Y$, or by an unmeasured factor $U$ that also affects treatment or outcome.
+
+<Callout type="note" title="Example: Completers Of A Heart-Failure Trial">
+
+A trial of a heart-failure drug has a single endpoint: 12-month quality of life from a patient survey. Patients who die before the survey date cannot fill in a questionnaire, so they are dropped from the analysis. $S=1$ means the patient provided a quality of life response. $A$ is the drug, $Y$ is the survey score, and $U$ is unmeasured baseline severity.
+
+```mermaid
+flowchart LR
+    A[A] --> Y[Y]
+    A --> S[S]
+    U[U] --> S
+    U --> Y
+```
+
+The drug reduces death, so $A$ affects $S$. Severity also affects death and the survey score, so $U$ points to both $S$ and $Y$. Restricting the analysis to $S=1$ is conditioning on the collider $S$. That opens $A \rightarrow S \leftarrow U \rightarrow Y$. Completers on control are the hardy remainder of a sicker untreated group. Completers on drug include people who would have died under control and never produced a $Y$. The quality of life treatment effect is therefore biased even within the $S=1$ subgroup.
+
+</Callout>
+
+---
+
+Next: [Omitted Variable Bias](/tracks/causal-inference/sensitivity-analysis/omitted-variable-bias/)
